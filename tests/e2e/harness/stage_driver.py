@@ -158,6 +158,7 @@ class EdgeCDPStageDriver:
         flags = [
             str(self.browser_path),
             "--headless=new",
+            "--do-not-de-elevate",
             "--disable-gpu-sandbox",
             "--no-sandbox",
             "--enable-webgl",
