@@ -184,24 +184,65 @@
       }
     },
 
+    _detectVowelFormants(arr, sampleRate) {
+      let totalE = 0;
+      for (let i = 0; i < arr.length; i += 1) totalE += arr[i] || 0;
+      if (totalE < 8) return { openness: 0.0, form: 0.0 };
+      const binHz = (sampleRate || 44100) / 256;
+      const bandMean = (loHz, hiHz) => {
+        const sIdx = Math.floor(loHz / binHz);
+        const eIdx = Math.min(arr.length, Math.ceil(hiHz / binHz));
+        let sum = 0;
+        for (let i = sIdx; i < eIdx; i += 1) sum += arr[i] || 0;
+        return sum / Math.max(1, eIdx - sIdx);
+      };
+      const f1l = bandMean(200, 400);
+      const f1m = bandMean(400, 650);
+      const f1h = bandMean(650, 950);
+      const f2l = bandMean(700, 1200);
+      const f2m = bandMean(1200, 2000);
+      const f2h = bandMean(2000, 2800);
+      const tot = f1l + f1m + f1h + f2l + f2m + f2h;
+      if (tot < 8) return { openness: 0.0, form: 0.0 };
+      const n = (v) => v / tot;
+      const vowels = [
+        { score: n(f1h) * 2.0 + n(f2m) * 1.5, openness: 1.0, form: 0.0 },   // A
+        { score: n(f1l) * 2.0 + n(f2h) * 2.0, openness: 0.35, form: 1.0 },  // I
+        { score: n(f1l) * 1.8 + n(f2l) * 2.0, openness: 0.45, form: -1.0 }, // U
+        { score: n(f1m) * 1.8 + n(f2m) * 1.5, openness: 0.60, form: 0.6 },  // E
+        { score: n(f1m) * 1.5 + n(f2l) * 1.8, openness: 0.80, form: -0.6 }, // O
+      ];
+      let best = vowels[0];
+      for (let i = 1; i < vowels.length; i += 1) {
+        if (vowels[i].score > best.score) best = vowels[i];
+      }
+      return { openness: best.openness, form: best.form };
+    },
+
     _startMeter() {
       if (this._rafId !== null) return;
+      let prevOpen = 0.0;
+      let prevForm = 0.0;
       const tick = () => {
         if (!this._playing || !this._analyser || !this._freqBins) {
           this._rafId = null;
           return;
         }
         this._analyser.getByteFrequencyData(this._freqBins);
-        // Low-band energy -> mouth open Y; mid/high formant ratio -> mouth form X
-        let low = 0;
-        let high = 0;
-        for (let i = 1; i < 8; i += 1) low += this._freqBins[i] || 0;
-        for (let i = 8; i < 24; i += 1) high += this._freqBins[i] || 0;
-        const openY = Math.min(1.0, (low / (7 * 255)) * 2.1);
-        const midRatio = (high / Math.max(1, low + high)) * 2.0 - 0.5;
-        const formX = Math.max(-1.0, Math.min(1.0, midRatio));
+        let sqSum = 0;
+        for (let i = 0; i < this._freqBins.length; i += 1) {
+          const v = (this._freqBins[i] || 0) / 255.0;
+          sqSum += v * v;
+        }
+        const rms = Math.sqrt(sqSum / Math.max(1, this._freqBins.length));
+        const vowel = this._detectVowelFormants(this._freqBins, this._ctx ? this._ctx.sampleRate : 44100);
+        const ampScale = Math.min(1.0, rms * 5.2);
+        const rawOpen = Math.min(1.0, Math.max(ampScale * 0.65, vowel.openness * ampScale));
+        const rawForm = Math.max(-1.0, Math.min(1.0, vowel.form * Math.max(0.25, ampScale)));
+        prevOpen = prevOpen * 0.42 + rawOpen * 0.58;
+        prevForm = prevForm * 0.45 + rawForm * 0.55;
         if (global.AvatarEngine && typeof global.AvatarEngine.setMouthMetrics === 'function') {
-          global.AvatarEngine.setMouthMetrics(openY, formX);
+          global.AvatarEngine.setMouthMetrics(prevOpen, prevForm);
         }
         this._rafId = global.requestAnimationFrame(tick);
       };

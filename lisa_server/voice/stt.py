@@ -29,6 +29,7 @@ async def transcribe_pcm16(
     *,
     provider: str = "offline",
     api_key: str = "",
+    cloudflare_account_id: str = "",
 ) -> str:
     """Transcribe buffered 16kHz PCM16 audio; degrades gracefully offline."""
     rms, dur_ms = _pcm16_rms_and_ms(pcm_bytes)
@@ -36,6 +37,25 @@ async def transcribe_pcm16(
         return ""
 
     prov = (provider or "offline").strip().lower()
+    if prov == "cloudflare" and api_key and cloudflare_account_id:
+        wav_bytes = _pcm16_to_wav(pcm_bytes)
+        endpoint = f"https://api.cloudflare.com/client/v4/accounts/{cloudflare_account_id.strip()}/ai/run/@cf/openai/whisper"
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                resp = await client.post(
+                    endpoint,
+                    headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/octet-stream"},
+                    content=wav_bytes,
+                )
+                resp.raise_for_status()
+                data = resp.json()
+                result = data.get("result") if isinstance(data, dict) else {}
+                text = str((result or {}).get("text", "")).strip()
+                if text:
+                    return text
+        except Exception as exc:
+            logger.warning("Cloudflare STT failed (%s); falling back offline.", exc)
+
     if prov in ("openai", "groq") and api_key:
         endpoint = (
             "https://api.groq.com/openai/v1/audio/transcriptions"

@@ -237,12 +237,135 @@ def test_t1_f09_03_configurable_provider_mock_openai_compat(server_factory, mock
         test_id="T1-F09-03",
     )
     owner_http, _ = setup_and_login_owner(srv, test_id="T1-F09-03")
+    # Also verify Cloudflare settings update & masking work dynamically
+    put_r = owner_http.put(
+        "/api/v1/settings",
+        {
+            "providers": {"cloudflare_account_id": "cf_acct_123"},
+            "provider_secrets": {"cloudflare_api_key": "cf-secret-token-9876"},
+        },
+    )
+    assert put_r.status == 200
+    masked = put_r.json()["providers"]
+    assert masked["cloudflare_account_id"] == "cf_acct_123"
+    assert masked["configured_keys"]["cloudflare_api_key"] is True
+    assert masked["masked_keys"]["cloudflare_api_key"] == "••••9876"
+
+    voice_r = owner_http.post("/api/v1/settings/test_voice", {"text": "Testing voice output.", "emotion": "playful"})
+    assert voice_r.status == 200
+    v_data = voice_r.json()
+    assert v_data.get("ok") is True and len(v_data.get("audio_b64", "")) > 40
+
     resp = owner_http.post("/api/v1/chat/turn", {"text": "Hello mock LLM!", "session_id": "mock-1"})
     assert resp.status == 200
     data = resp.json()
     assert mock_llm_server.requests, "[E2E][T1-F09-03] Server did not call configured mock OpenAI-compatible LLM URL"
     assert "Mock provider says hi!" in data.get("reply", "")
     assert data.get("emotion") in ("happy", "casual_happy")
+
+
+def test_t1_f09_03b_kitty_ai_sse_chat_and_status(owner_client) -> None:
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import threading
+
+    received: list[dict] = []
+
+    class _KittyMockHandler(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            return
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            received.append({"path": self.path, "auth": self.headers.get("Authorization"), "body": body})
+            sse = (
+                "event: delta\ndata: {\"text\": \"[playful]KITTY backend \"}\n\n"
+                "event: delta\ndata: {\"text\": \"connected loud and clear~[gesture:wave]\"}\n\n"
+                "event: done\ndata: {\"requestId\": \"req-mock\"}\n\n"
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Content-Length", str(len(sse)))
+            self.end_headers()
+            self.wfile.write(sse)
+
+    srv_mock = ThreadingHTTPServer(("127.0.0.1", 0), _KittyMockHandler)
+    t = threading.Thread(target=srv_mock.serve_forever, daemon=True)
+    t.start()
+    try:
+        kitty_url = f"http://127.0.0.1:{srv_mock.server_address[1]}"
+        http = owner_client["http"]
+        put_r = http.put(
+            "/api/v1/settings",
+            {
+                "providers": {"llm_provider": "kitty_ai", "kitty_ai_url": kitty_url},
+                "provider_secrets": {"kitty_ai_token": "firebase-mock-id-token-5555"},
+            },
+        )
+        assert put_r.status == 200
+        assert put_r.json()["providers"]["masked_keys"]["kitty_ai_token"] == "••••5555"
+
+        st = http.get("/api/v1/kitty/status")
+        assert st.status == 200 and st.json()["connected"] is True
+
+        turn = http.post("/api/v1/chat/turn", {"text": "Hey Kitty!", "session_id": "kitty_test_1"})
+        assert turn.status == 200
+        d = turn.json()
+        assert "KITTY backend connected loud and clear~" in d["reply"]
+        assert received and received[0]["path"] == "/api/chat"
+        assert received[0]["auth"] == "Bearer firebase-mock-id-token-5555"
+        assert "customSystemPrompt" in received[0]["body"].get("devConfig", {})
+    finally:
+        srv_mock.shutdown()
+        srv_mock.server_close()
+
+
+def test_t1_f09_03c_amika_gpt_sovits_tts_http_mock(owner_client) -> None:
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import threading
+    from lisa_server.voice.tts import _synth_valid_tone_wav
+
+    seen_reqs: list[dict] = []
+    mock_wav = _synth_valid_tone_wav("amika test", emotion="tsundere")
+
+    class _SovitsMockHandler(BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            return
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            seen_reqs.append({"path": self.path, "body": body})
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/wav")
+            self.send_header("Content-Length", str(len(mock_wav)))
+            self.end_headers()
+            self.wfile.write(mock_wav)
+
+    srv_mock = ThreadingHTTPServer(("127.0.0.1", 0), _SovitsMockHandler)
+    t = threading.Thread(target=srv_mock.serve_forever, daemon=True)
+    t.start()
+    try:
+        tts_url = f"http://127.0.0.1:{srv_mock.server_address[1]}/tts"
+        http = owner_client["http"]
+        put_r = http.put(
+            "/api/v1/settings",
+            {
+                "providers": {
+                    "tts_provider": "gpt_sovits",
+                    "tts_base_url": tts_url,
+                    "tts_voice": "MekaHime_Amika",
+                }
+            },
+        )
+        assert put_r.status == 200
+        voice_r = http.post("/api/v1/settings/test_voice", {"text": "Baka!", "emotion": "tsundere"})
+        assert voice_r.status == 200 and voice_r.json()["provider"] == "gpt_sovits"
+        assert seen_reqs and seen_reqs[0]["body"]["text"] == "【tsun2】.Baka!"
+        assert seen_reqs[0]["body"]["character_id"] == "MekaHime_Amika"
+    finally:
+        srv_mock.shutdown()
+        srv_mock.server_close()
 
 
 def test_t1_f09_04_offline_zero_api_graceful_fallback(owner_client) -> None:

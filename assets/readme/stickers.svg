@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 116" width="100%" height="116" role="img" aria-label="LISA V1.0 Feature Stickers">
+  <defs>
+    <linearGradient id="cardBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1b0a12"/>
+      <stop offset="100%" stop-color="#0b060a"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Sticker 1: 2.5D Neural Rig -->
+  <g transform="translate(12, 10)">
+    <rect width="222" height="96" rx="16" fill="url(#cardBg)" stroke="#a61e3f" stroke-width="1.6"/>
+    <circle cx="34" cy="48" r="18" fill="#2e0c19" stroke="#e35d7f" stroke-width="1.5"/>
+    <circle cx="34" cy="48" r="7" fill="#e35d7f">
+      <animate attributeName="r" values="6;9;6" dur="2.2s" repeatCount="indefinite"/>
+    </circle>
+    <text x="64" y="40" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="800" fill="#ffffff">2.5D Rig + Lip-Sync</text>
+    <text x="64" y="60" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" fill="#d9bac4">12x16 Mesh · A/I/U/E/O</text>
+    <text x="64" y="76" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#f2c499">Velvet Dress &amp; Classic</text>
+  </g>
+
+  <!-- Sticker 2: KITTY AI Unified Brain -->
+  <g transform="translate(250, 10)">
+    <rect width="222" height="96" rx="16" fill="url(#cardBg)" stroke="#f2c499" stroke-width="1.6"/>
+    <circle cx="34" cy="48" r="18" fill="#2b1710" stroke="#f2c499" stroke-width="1.5"/>
+    <path d="M 25 53 L 28 38 L 34 45 L 40 38 L 43 53 Z" fill="#f2c499">
+      <animateTransform attributeName="transform" type="scale" values="1;1.08;1" additive="sum" dur="2.5s" repeatCount="indefinite"/>
+    </path>
+    <text x="64" y="40" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="800" fill="#ffffff">KITTY AI Unified</text>
+    <text x="64" y="60" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" fill="#d9bac4">Cloudflare · Groq · OpenAI</text>
+    <text x="64" y="76" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#f2c499">Extensible Model Registry</text>
+  </g>
+
+  <!-- Sticker 3: Expressive GPT-SoVITS Voice -->
+  <g transform="translate(488, 10)">
+    <rect width="222" height="96" rx="16" fill="url(#cardBg)" stroke="#a61e3f" stroke-width="1.6"/>
+    <rect x="22" y="38" width="5" height="20" rx="2.5" fill="#e35d7f">
+      <animate attributeName="height" values="12;26;12" dur="1.1s" repeatCount="indefinite"/>
+      <animate attributeName="y" values="42;35;42" dur="1.1s" repeatCount="indefinite"/>
+    </rect>
+    <rect x="31" y="32" width="5" height="32" rx="2.5" fill="#f2c499">
+      <animate attributeName="height" values="16;34;16" dur="0.9s" repeatCount="indefinite"/>
+      <animate attributeName="y" values="40;31;40" dur="0.9s" repeatCount="indefinite"/>
+    </rect>
+    <rect x="40" y="38" width="5" height="20" rx="2.5" fill="#e35d7f">
+      <animate attributeName="height" values="24;10;24" dur="1.2s" repeatCount="indefinite"/>
+      <animate attributeName="y" values="36;43;36" dur="1.2s" repeatCount="indefinite"/>
+    </rect>
+    <text x="60" y="40" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="800" fill="#ffffff">Expressive Voice</text>
+    <text x="60" y="60" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" fill="#d9bac4">67-Emotion GPT-SoVITS V1</text>
+    <text x="60" y="76" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#f2c499">Fish · ElevenLabs · SAPI5</text>
+  </g>
+
+  <!-- Sticker 4: Privacy & Vault -->
+  <g transform="translate(726, 10)">
+    <rect width="222" height="96" rx="16" fill="url(#cardBg)" stroke="#a61e3f" stroke-width="1.6"/>
+    <circle cx="34" cy="48" r="18" fill="#2e0c19" stroke="#e35d7f" stroke-width="1.5"/>
+    <rect x="26" y="45" width="16" height="12" rx="3" fill="#f2c499"/>
+    <path d="M 29 45 V 40 A 5 5 0 0 1 39 40 V 45" fill="none" stroke="#f2c499" stroke-width="2.2"/>
+    <text x="64" y="40" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="800" fill="#ffffff">Owner Vault RBAC</text>
+    <text x="64" y="60" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" fill="#d9bac4">Fernet Keys + PBKDF2</text>
+    <text x="64" y="76" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#f2c499">Isolated Private Memory</text>
+  </g>
+
+  <!-- Sticker 5: Multi-Platform Release -->
+  <g transform="translate(964, 10)">
+    <rect width="224" height="96" rx="16" fill="url(#cardBg)" stroke="#f2c499" stroke-width="1.6"/>
+    <circle cx="34" cy="48" r="18" fill="#2b1710" stroke="#f2c499" stroke-width="1.5"/>
+    <polygon points="30,38 44,48 30,58" fill="#f2c499">
+      <animate attributeName="opacity" values="0.7;1;0.7" dur="1.8s" repeatCount="indefinite"/>
+    </polygon>
+    <text x="64" y="40" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="800" fill="#ffffff">Ready to Ship V1</text>
+    <text x="64" y="60" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" fill="#d9bac4">EXE · APK · macOS .app</text>
+    <text x="64" y="76" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#f2c499">Zero Hardware Required</text>
+  </g>
+</svg>

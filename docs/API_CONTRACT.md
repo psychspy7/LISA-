@@ -33,7 +33,7 @@ Returns server liveness, mode, version, and active provider names (`HealthRespon
 {
   "status": "ok",
   "mode": "local",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "providers": {"llm": "offline", "stt": "offline", "tts": "offline", "vision": "disabled"}
 }
 ```
@@ -75,7 +75,7 @@ Synchronous turn endpoint (`ChatTurnRequest` -> `ChatTurnResponse`):
 All JSON frames validate against `CLIENT_WS_ADAPTER` (9 client types) and `SERVER_WS_ADAPTER` (10 server types) discriminated on `"type"`. Binary frames on `/ws/v1/dialog` carry raw 16 kHz mono PCM16 audio (`512` samples = `1024` bytes / `32` ms per frame).
 
 ### Client -> Server Frames
-1. `hello`: `{"type": "hello", "client_version": "0.1.0", "capabilities": {"audio": true, "camera_consent": false, "esp32": false}}`
+1. `hello`: `{"type": "hello", "client_version": "1.0.0", "capabilities": {"audio": true, "camera_consent": false, "esp32": false}}`
 2. `user_text`: `{"type": "user_text", "text": "...", "session_id": "default"}`
 3. `audio_chunk`: `{"type": "audio_chunk", "pcm16_b64": "...", "sample_rate": 16000, "mode": "ptt"|"handsfree"}`
 4. `audio_commit`: `{"type": "audio_commit"}`

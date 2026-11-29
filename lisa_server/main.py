@@ -12,9 +12,11 @@ import os
 from pathlib import Path
 from typing import Any
 import uuid
+import webbrowser
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 import uvicorn
 
@@ -58,13 +60,16 @@ from lisa_protocol.messages import (
 )
 from lisa_server import __version__
 from lisa_server.auth.security import AuthManager
+from lisa_server.brain.kitty_ai import KittyAiClient
+from lisa_server.brain.kitty_corp import CORP_FACTS
 from lisa_server.brain.mind import CompanionMind
+from lisa_server.brain.registry import get_model_catalog
 from lisa_server.config import ServerStateConfig
 from lisa_server.memory.store import MemoryStore
 from lisa_server.proactive.scheduler import ProactiveScheduler
 from lisa_server.vision.vlm import MAX_VLM_FRAME_BYTES, validate_jpeg_frame
 from lisa_server.voice.stt import transcribe_pcm16
-from lisa_server.voice.tts import synthesize_wav_b64
+from lisa_server.voice.tts import synthesize_audio_b64
 from lisa_server.voice.vad import BargeInVadGate
 
 logger = logging.getLogger(__name__)
@@ -75,7 +80,8 @@ class AppRuntime:
         self.cfg = ServerStateConfig(data_dir)
         self.auth = AuthManager(Path(data_dir) / "lisa.db", ttl_s=self.cfg.server.token_ttl_s)
         self.memory = MemoryStore(Path(data_dir) / "lisa.db")
-        self.mind = CompanionMind(self.cfg, self.memory)
+        self.kitty_ai = KittyAiClient(self.cfg.data_dir)
+        self.mind = CompanionMind(self.cfg, self.memory, kitty_ai=self.kitty_ai)
         self.active_sessions: dict[str, dict[str, Any]] = {}
 
     def close(self) -> None:
@@ -84,6 +90,27 @@ class AppRuntime:
 
 
 _RUNTIME: AppRuntime | None = None
+
+
+async def _synth_for_runtime(rt: AppRuntime, text: str, emotion: str = "playful") -> tuple[str, str]:
+    srv = rt.cfg.server
+    oa_key = srv.openai_api_key.get_secret_value() if srv.openai_api_key else ""
+    el_key = srv.elevenlabs_api_key.get_secret_value() if srv.elevenlabs_api_key else ""
+    fish_tok = srv.fish_api_key.get_secret_value() if srv.fish_api_key else ""
+    cf_key = srv.cloudflare_api_key.get_secret_value() if srv.cloudflare_api_key else ""
+    return await synthesize_audio_b64(
+        text,
+        emotion=emotion,
+        provider=srv.tts_provider,
+        api_key=oa_key,
+        elevenlabs_key=el_key,
+        fish_key=fish_tok,
+        cloudflare_account_id=srv.cloudflare_account_id,
+        cloudflare_key=cf_key,
+        voice_id=srv.tts_voice,
+        tts_model=srv.tts_model,
+        base_url=srv.tts_base_url,
+    )
 
 
 def _get_runtime() -> AppRuntime:
@@ -225,6 +252,96 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             raise HTTPException(422, str(exc)) from None
         return rt.cfg.to_settings_dict()
 
+    @app.post("/api/v1/settings/test_voice")
+    async def test_voice(
+        request: Request,
+        _: tuple[str, str, str] = Depends(require_owner),
+    ) -> dict[str, Any]:
+        rt = _get_runtime()
+        sample_text = "Oh really now? Don't stare at me like that unless you actually want my attention."
+        emotion = "playful"
+        try:
+            body = await request.json()
+            if isinstance(body, dict) and isinstance(body.get("text"), str) and body["text"].strip():
+                sample_text = body["text"].strip()[:240]
+            if isinstance(body, dict) and isinstance(body.get("emotion"), str) and body["emotion"].strip():
+                emotion = body["emotion"].strip()
+        except Exception:
+            pass
+        audio_b64, audio_fmt = await _synth_for_runtime(rt, sample_text, emotion)
+        return {
+            "ok": True,
+            "provider": rt.cfg.server.tts_provider,
+            "voice": rt.cfg.server.tts_voice,
+            "format": audio_fmt,
+            "text": sample_text,
+            "audio_b64": audio_b64,
+        }
+
+    # ------------------------------------------------------------------
+    # KITTY.AI-v2 Integration (Owner Only Google Pairing & Status)
+    # ------------------------------------------------------------------
+    @app.get("/api/v1/kitty/status")
+    async def kitty_status(_: tuple[str, str, str] = Depends(require_owner)) -> dict[str, Any]:
+        rt = _get_runtime()
+        kt = rt.cfg.server.kitty_ai_token
+        manual_set = bool(kt and kt.get_secret_value().strip())
+        return rt.kitty_ai.status(manual_token_configured=manual_set, kitty_url=rt.cfg.server.kitty_ai_url)
+
+    @app.post("/api/v1/kitty/login/start")
+    async def kitty_login_start(
+        request: Request,
+        _: tuple[str, str, str] = Depends(require_owner),
+    ) -> dict[str, Any]:
+        rt = _get_runtime()
+        kitty_url = rt.cfg.server.kitty_ai_url
+        open_browser = rt.cfg.server.mode == "local"
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                if isinstance(body.get("kitty_ai_url"), str) and body["kitty_ai_url"].strip():
+                    kitty_url = body["kitty_ai_url"].strip()
+                    rt.cfg.server.kitty_ai_url = kitty_url
+                    rt.cfg.save_persisted()
+                if "open_browser" in body:
+                    open_browser = bool(body["open_browser"])
+        except Exception:
+            pass
+        try:
+            res = await rt.kitty_ai.start_browser_login(kitty_url)
+        except Exception as exc:
+            raise HTTPException(502, f"KITTY AI pairing unavailable: {exc}") from None
+        if open_browser and res.get("auth_url"):
+            try:
+                webbrowser.open(res["auth_url"])
+            except Exception:
+                pass
+        return res
+
+    @app.post("/api/v1/kitty/login/poll")
+    async def kitty_login_poll(
+        request: Request,
+        _: tuple[str, str, str] = Depends(require_owner),
+    ) -> dict[str, Any]:
+        rt = _get_runtime()
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(422, "Invalid JSON payload") from None
+        login_id = str((body or {}).get("login_id") or "").strip()
+        if not login_id:
+            raise HTTPException(422, "login_id is required")
+        try:
+            return await rt.kitty_ai.poll_browser_login(rt.cfg.server.kitty_ai_url, login_id)
+        except Exception as exc:
+            raise HTTPException(502, str(exc)) from None
+
+    @app.post("/api/v1/kitty/logout")
+    async def kitty_logout(_: tuple[str, str, str] = Depends(require_owner)) -> dict[str, Any]:
+        rt = _get_runtime()
+        rt.kitty_ai.logout()
+        return {"ok": True}
+
     # ------------------------------------------------------------------
     # Memory CRUD (Owner Only, Secret-Guarded)
     # ------------------------------------------------------------------
@@ -283,6 +400,69 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             emotion=res.emotion,
             gesture=res.gesture,
             memory_refs=res.memory_refs,
+        )
+
+    # ------------------------------------------------------------------
+    # Unified LISA V1.0 + KITTY AI Endpoints (Models, Corp, SSE Chat)
+    # ------------------------------------------------------------------
+    @app.get("/api/health")
+    async def unified_health() -> dict[str, Any]:
+        rt = _get_runtime()
+        return {
+            "status": "ok",
+            "service": "lisa-v1-unified",
+            "version": __version__,
+            "mode": rt.cfg.server.mode,
+            "llm_provider": rt.cfg.server.llm_provider,
+            "tts_provider": rt.cfg.server.tts_provider,
+        }
+
+    @app.get("/api/v1/models")
+    async def list_models() -> dict[str, Any]:
+        rt = _get_runtime()
+        return get_model_catalog(rt.cfg.data_dir)
+
+    @app.get("/api/v1/corp")
+    async def corp_directory() -> dict[str, Any]:
+        return CORP_FACTS
+
+    @app.post("/api/chat")
+    async def kitty_compatible_sse_chat(
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> StreamingResponse:
+        """KITTY AI compatible SSE streaming chat endpoint backed by LISA's unified mind."""
+        rt = _get_runtime()
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(400, "Invalid JSON payload.") from None
+
+        user_text = str(body.get("message") or body.get("prompt") or "").strip()
+        if not user_text and isinstance(body.get("messages"), list):
+            for msg in reversed(body["messages"]):
+                if isinstance(msg, dict) and msg.get("role") == "user" and str(msg.get("content") or "").strip():
+                    user_text = str(msg["content"]).strip()
+                    break
+        if not user_text:
+            raise HTTPException(422, "message cannot be empty.")
+
+        tok = _bearer_token(authorization)
+        role = rt.auth.get_role(tok) if tok else "visitor"
+        if role not in ("owner", "visitor"):
+            role = "visitor"
+        session_id = str(body.get("sessionId") or body.get("session_id") or "kitty-compat").strip() or "kitty-compat"
+
+        res = await rt.mind.run_turn(text=user_text, session_id=session_id, role=role)
+
+        async def _sse_gen():
+            yield f"data: {json.dumps({'type': 'token', 'text': res.reply_text})}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'turn_id': res.turn_id, 'emotion': res.emotion, 'gesture': res.gesture})}\n\n"
+
+        return StreamingResponse(
+            _sse_gen(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store"},
         )
 
     # ------------------------------------------------------------------
@@ -355,18 +535,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                         gesture=seg.gesture,
                     )
                 )
-                wav_b64 = await synthesize_wav_b64(
-                    seg.text,
-                    emotion=seg.emotion,
-                    provider=rt.cfg.server.tts_provider,
-                    elevenlabs_key=el_key,
-                )
+                wav_b64, audio_fmt = await _synth_for_runtime(rt, seg.text, seg.emotion)
                 await _send_model(
                     WsTtsAudio(
                         turn_id=res.turn_id,
                         sentence_id=idx,
                         audio_b64=wav_b64,
-                        format="wav",
+                        format=audio_fmt,  # type: ignore[arg-type]
                         emotion=seg.emotion,
                         pause_after_ms=160,
                     )
@@ -515,10 +690,14 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                     pcm = vad.take_audio_buffer()
                     groq_key = rt.cfg.server.groq_api_key.get_secret_value() if rt.cfg.server.groq_api_key else ""
                     oa_key = rt.cfg.server.openai_api_key.get_secret_value() if rt.cfg.server.openai_api_key else ""
+                    cf_key = rt.cfg.server.cloudflare_api_key.get_secret_value() if rt.cfg.server.cloudflare_api_key else ""
+                    stt_prov = (rt.cfg.server.stt_provider or "offline").strip().lower()
+                    stt_key = cf_key if stt_prov == "cloudflare" else (groq_key or oa_key)
                     transcript = await transcribe_pcm16(
                         pcm,
                         provider=rt.cfg.server.stt_provider,
-                        api_key=groq_key or oa_key,
+                        api_key=stt_key,
+                        cloudflare_account_id=rt.cfg.server.cloudflare_account_id,
                     )
                     if transcript:
                         if active_task and not active_task.done():

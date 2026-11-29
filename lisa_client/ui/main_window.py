@@ -27,10 +27,17 @@ class _QuietHandler(SimpleHTTPRequestHandler):
         ".json": "application/json; charset=utf-8",
         ".png": "image/png",
         ".ico": "image/x-icon",
+        ".mp4": "video/mp4",
+        ".svg": "image/svg+xml",
     }
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         return
+
+
+class _HighBacklogHTTPServer(ThreadingHTTPServer):
+    request_queue_size = 64
+    daemon_threads = True
 
 
 class LocalStageHttpServer:
@@ -39,7 +46,7 @@ class LocalStageHttpServer:
     def __init__(self, web_dir: Path) -> None:
         self.web_dir = web_dir.resolve()
         handler = functools.partial(_QuietHandler, directory=str(self.web_dir))
-        self._srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        self._srv = _HighBacklogHTTPServer(("127.0.0.1", 0), handler)
         self.port = int(self._srv.server_address[1])
         self._thread = threading.Thread(target=self._srv.serve_forever, daemon=True)
 
@@ -73,7 +80,7 @@ class LisaMainWindow(QMainWindow):
         token: str | None = None,
     ) -> None:
         super().__init__()
-        self.setWindowTitle("LISA — Kitty Corp")
+        self.setWindowTitle("LISA V1.0 — KITTY CORP")
 
         ui_assets = Path(__file__).resolve().parent / "assets" / "lisa.ico"
         if ui_assets.is_file():

@@ -1,102 +1,140 @@
-# LISA (Kitty Corp) — Windows Desktop Anime Companion
+<div align="center">
 
-LISA is a cute, expressive, intelligent Windows desktop anime companion designed for daily personal use on an **HP 15s (Intel Core i3-1315U, 8 GB RAM, Intel UHD integrated graphics)**, featuring a **Distributed Client–Backend Architecture** so Release 1 runs locally out of the box while allowing seamless migration of AI services to Oracle Cloud Infrastructure (OCI) or a dedicated second server machine without rewriting the desktop client.
+<img src="assets/readme/hero-banner.svg" alt="LISA V1.0 — KITTY CORP · KITTY LABS" width="100%"/>
 
----
+<br/><br/>
 
-## Architecture Overview
+<a href="docs/LISA-V1.0-Architecture.pdf"><img src="https://img.shields.io/badge/Architecture-PDF%20Blueprint-a61e3f?style=for-the-badge&logo=adobeacrobatreader&logoColor=white" alt="Architecture PDF"/></a>
+<a href="docs/notices/KC-NOT-2026-003.md"><img src="https://img.shields.io/badge/Notice-KC--NOT--2026--003-1b0a12?style=for-the-badge&logo=readthedocs&logoColor=f2c499" alt="Official Notice"/></a>
+<img src="https://img.shields.io/badge/Status-Active%20Development%20(Pre--Release)-6b1028?style=for-the-badge" alt="Status"/>
+<img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20macOS-08060a?style=for-the-badge&logo=windows&logoColor=white" alt="Platforms"/>
+<img src="https://img.shields.io/badge/Voice-GPT--SoVITS%20%7C%20Cloud%20%7C%20SAPI5-8b1232?style=for-the-badge&logo=waveform&logoColor=white" alt="Voice"/>
 
-```text
-+-------------------------------------------------------------------+
-| Windows Desktop Client (lisa_client/)                             |
-|  - PySide6 QtWebEngine shell + PixiJS articulated 2D LISA stage   |
-|  - Local mic/speaker (sounddevice) & explicit-consent camera      |
-|  - Local ESP32 DevKit V1 serial bridge (pyserial + mock sim)      |
-|  - Zero AI API keys; stores only backend_url & scoped auth token  |
-+---------------------------------+---------------------------------+
-                                  | HTTPS REST (/api/v1/*)
-                                  | WSS Streaming (/ws/v1/dialog, /ws/v1/vlm_feed)
-                                  v
-+-------------------------------------------------------------------+
-| Configurable AI Backend (lisa_server/) — Local or Remote          |
-|  - Owner vs Visitor authentication & RBAC                         |
-|  - 3-Tier Companion Brain (Surface filler -> Deep -> Reflection)  |
-|  - Deliberate Persistent Memory (SQLite + BM25 + optional vector) |
-|  - Voice Pipeline (VAD, 400-600ms barge-in, STT/TTS + fallbacks)  |
-|  - Quiet-Hours Proactive Scheduler & Optional VLM                 |
-+-------------------------------------------------------------------+
+<br/><br/>
+
+<img src="assets/readme/stickers.svg" alt="LISA V1.0 Feature Stickers" width="100%"/>
+
+</div>
+
+<img src="assets/readme/wave-divider.svg" alt="" width="100%"/>
+
+## ✨ About LISA (`KITTY CORP · KITTY LABS`)
+
+**LISA** is **KITTY CORP's** unified multilingual personal AI companion built primarily for the Indian consumer market with future international expansion. Rather than maintaining standalone predecessors, KITTY CORP consolidates its former **KITTY AI** backend architecture, prior AI research, and earlier character concepts into one modular product:
+
+- **Sharpened 2.5D Neural Stage** — seamless breast-up & full framing, `12×16` `PIXI.SimplePlane` deformer, mouse/voice eye parallax, **8 expressions**, **F1/F2 `A/I/U/E/O` vowel formant lip-sync**, outfit switching (**Velvet Dress** default + **Classic Crop Top**), bokeh studio background slider, and live zoom controls.
+- **Unified KITTY AI Multi-Provider Backend** — single FastAPI + WebSocket + KITTY SSE (`/api/chat`) engine supporting **KITTY AI Google pairing**, **Cloudflare Workers AI**, **Groq**, **OpenRouter**, **OpenAI**, **Google Gemini**, **Ollama**, and a zero-dependency **Offline Persona**, extensible via `<data_dir>/custom_models.json`.
+- **Expressive Voice Pipeline** — local **67-emotion GPT-SoVITS V1**, **Fish Audio**, **ElevenLabs**, **OpenAI TTS**, **Cloudflare MeloTTS**, and **Windows SAPI5 SSML**.
+- **Animated KITTY CORP Cinema Splash** — boots with the bespoke LISA × KITTY CORP crest and embedded `kitty-corp-intro.mp4` studio intro.
+
+> **Official Project Notice ([KC-NOT-2026-003](docs/notices/KC-NOT-2026-003.md)) · 29 Nov 2026**
+> - **Leadership:** Virat Anand (Founder & CEO, KITTY CORP) · Aman (Co-Founder & CTO, KITTY CORP)
+> - **Contact:** `support@thekittycorp.com`
+> - **Planned Language Targets (In Development):** Hindi, English, Hinglish, Bengali, Marathi, Tamil, and Telugu *(planned roadmap targets — not yet fully operational across all voice/productivity modules)*.
+> - **Roadmap & Commercial Direction:** Modular foundation for future AI models, coding assistance, computer interaction, and authorised smart-home integrations; planned freemium model (starting in India) and invited closed-beta rollout.
+
+<img src="assets/readme/wave-divider.svg" alt="" width="100%"/>
+
+## 🧭 Unified Architecture Diagram
+
+```mermaid
+flowchart TB
+    subgraph Clients["LISA V1.0 Clients (Windows .exe · Android .apk · macOS .app · Web)"]
+        Splash["Animated Kitty Corp Intro Video + Flagship Crest"]
+        Stage["PixiJS 8 2.5D Stage (12x16 Mesh + Parallax + A/I/U/E/O Lip-Sync)"]
+        Splash --> Stage
+    end
+
+    subgraph Server["Unified FastAPI + WebSocket Backend (lisa_server & lisa_launcher.py)"]
+        Auth["Owner / Visitor RBAC + Fernet Secret Vault"]
+        Mind["Companion Mind (Surface -> Deep -> Reflection + KITTY CORP Notice Context)"]
+        Registry["Extensible Model Registry (/api/v1/models + custom_models.json)"]
+        Voice["Voice Pipeline (GPT-SoVITS V1 · Fish · ElevenLabs · MeloTTS · SAPI5)"]
+        Mem["Owner-Isolated SQLite Memory"]
+    end
+
+    subgraph Cloud["Optional Edge & Providers"]
+        Worker["KITTY AI Cloudflare Worker (deploy/cloudflare_worker/worker.js)"]
+        LLMs["Cloudflare AI · Groq · OpenRouter · OpenAI · Gemini · Ollama"]
+    end
+
+    Stage <-->|"WS /ws/v1/dialog & SSE /api/chat"| Auth
+    Auth --> Mind
+    Mind --> Registry
+    Mind --> Voice
+    Mind --> Mem
+    Registry --> LLMs
+    Stage -.->|"Optional Remote URL"| Worker
 ```
 
----
+📖 **Full Architecture Blueprint:** [docs/LISA-V1.0-Architecture.pdf](docs/LISA-V1.0-Architecture.pdf) · 📄 **Notice:** [docs/notices/KC-NOT-2026-003.md](docs/notices/KC-NOT-2026-003.md)
 
-## Repository Layout
+<img src="assets/readme/wave-divider.svg" alt="" width="100%"/>
 
-```text
-C:\Users\HP\Downloads\LISA\
-├── pyproject.toml                 # Hatchling build config & CLI scripts
-├── README.md
-├── docs/
-│   ├── ARCHITECTURE.md            # Distributed separation, OCI/remote guide, HP 15s RAM budget
-│   ├── API_CONTRACT.md            # REST & WebSocket protocol specification
-│   └── HARDWARE_ESP32.md          # Wiring, pinout, CP210x guard, serial protocol
-├── shared/
-│   └── lisa_protocol/             # Canonical import: `import lisa_protocol`
-│       ├── __init__.py
-│       ├── emotions.py            # Pure-stdlib 69-key emotion contract + 10 presets + 8 gestures
-│       ├── messages.py            # Pydantic v2 REST & WebSocket DTOs + TypeAdapters
-│       └── config.py              # Client/Server config models, secret isolation, ESP32 bounds
-├── lisa_client/                   # Lightweight Windows desktop client
-├── lisa_server/                   # Configurable local/remote FastAPI AI backend
-├── firmware/esp32_lisa/           # ESP32 DevKit V1 Arduino sketch (M4)
-├── scripts/                       # Character rig & HP 15s memory benchmark tools
-└── tests/
-    ├── unit/                      # Fast unit tests
-    ├── integration/               # Client-server & hardware integration tests
-    └── e2e/                       # Opaque-box E2E verification suite
-```
+## 🚀 Quickstart & Cross-Platform Builds
 
-> **Canonical Import Rule**: `shared/lisa_protocol/` is mapped directly to top-level `lisa_protocol` via `pyproject.toml` (there is intentionally no `shared/__init__.py`). Always import `from lisa_protocol ...` — never `from shared.lisa_protocol ...` — so `sys.modules` remains singular across editable installs, wheels, and remote server deployments.
-
----
-
-## Quickstart (Windows / Python 3.14)
-
-### 1. Create the Virtual Environment & Install
-
-Using `uv` (recommended):
-
+### Desktop (From Source)
 ```powershell
-cd "C:\Users\HP\Downloads\LISA"
-uv venv --python 3.14 --seed ".venv"
-uv pip install --python ".venv\Scripts\python.exe" -e ".[dev]"
+uv sync --extra dev
+.venv\Scripts\python.exe lisa_launcher.py
 ```
 
-### 2. Verify CLI Entrypoints
-
+### Build Windows Standalone `.exe`
 ```powershell
-.\.venv\Scripts\lisa-client.exe --version
-.\.venv\Scripts\lisa-server.exe --version
-.\.venv\Scripts\lisa-app.exe --version
+powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1
+# Output: dist\LISA-V1.0-win64.exe
 ```
 
-### 3. Run Unit Tests
-
+### Build Android `.apk`
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests/unit -v
+powershell -ExecutionPolicy Bypass -File scripts\build_android.ps1
+# Output: dist\LISA-V1.0.0-debug.apk  (pass -Release for unsigned release APK)
 ```
 
----
+### Build macOS `.app`
+```bash
+# On macOS (or via .github/workflows/release-v1.yml):
+bash packaging/macos/build_macos_app.sh
+# Staging structural .app wrapper from Windows/Linux:
+python scripts/package_macos_bundle.py
+```
 
-## Security & Git Hygiene
+### Deploy Optional Cloudflare Edge Worker
+```bash
+cd deploy/cloudflare_worker
+npx wrangler login
+npx wrangler secret put GATEWAY_BEARER_TOKEN
+npx wrangler deploy
+```
 
-- **Zero Secrets in Desktop Client**: `ClientConfig` mechanically forbids API keys, passwords, secret key names, secret-shaped strings (`sk-...`, `gsk_...`, `AIza...`, `bearer ...`), and embedded URL credentials (`user:pass@host`). All AI provider credentials reside exclusively on `lisa_server` (`ServerConfig` / server `.env`).
-- **Owner vs Visitor Privacy**: Memory access, settings updates, and ESP32 actuator commands are strictly server-enforced for authenticated `owner` sessions.
-- **Clean Git Workflow**: Local repository initialized on `main` with `origin = https://github.com/psychspy7/LISA-`. Never auto-push commits and never merge history from external/prototype repositories.
+<img src="assets/readme/wave-divider.svg" alt="" width="100%"/>
 
----
+## 🧩 Extending with Future AI Models
 
-## Documentation Index
+Drop new models directly into `<data_dir>/custom_models.json` without modifying server code:
+```json
+[
+  {
+    "id": "meta-llama/llama-4-maverick",
+    "provider": "openrouter",
+    "kind": "llm",
+    "label": "Llama 4 Maverick",
+    "tier": "cloud"
+  }
+]
+```
+Restart or query `GET /api/v1/models` to expose newly added models automatically.
 
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Distributed architecture, OCI/remote deployment guide, and HP 15s memory budget.
-- [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) — Complete REST (`/api/v1/*`) and WebSocket (`/ws/v1/dialog`, `/ws/v1/vlm_feed`) contract.
-- [`docs/HARDWARE_ESP32.md`](docs/HARDWARE_ESP32.md) — ESP32 DevKit V1 pinout, wiring, CP210x Windows DTR/RTS fix, and serial mock protocol.
+<img src="assets/readme/wave-divider.svg" alt="" width="100%"/>
+
+## 📜 Important Disclosures & Non-Affiliation (`KC-NOT-2026-003`)
+
+- All research and implementation are conducted **independently** by **KITTY CORP · KITTY LABS**, informed by publicly available desktop companion concepts (such as Amica), with **no implied ownership or affiliation with any third-party project**.
+- LISA is under **active development (pre-release)**; planned regional Indian language support, voice capabilities, pricing, and productivity/smart-home modules are target milestones subject to change without launch or performance guarantees.
+- Third-party technologies and APIs, where used, remain subject to their respective licences and terms. No patents, registrations, certifications, trademarks, or statutory IP protections are claimed.
+
+<div align="center">
+  <img src="assets/icon/lisa-v1-128.png" width="64" height="64" alt="LISA V1.0 Crest"/><br/>
+  <strong>KITTY CORP · KITTY LABS · LISA (Ref: KC-NOT-2026-003)</strong><br/>
+  <sub>Support: support@thekittycorp.com · Virat Anand (Founder & CEO) & Aman (Co-Founder & CTO)</sub>
+</div>

@@ -18,6 +18,7 @@ async def call_llm_provider(
     base_url: str = "",
     api_key: str = "",
     ollama_url: str = "http://127.0.0.1:11434",
+    cloudflare_account_id: str = "",
     timeout: float = 15.0,
 ) -> str | None:
     """Invoke configured upstream LLM provider asynchronously; return None cleanly on failure."""
@@ -26,10 +27,17 @@ async def call_llm_provider(
         return None
 
     try:
-        if prov in ("openai_compat", "openai", "openrouter", "groq"):
+        if prov in ("openai_compat", "openai", "openrouter", "groq", "cloudflare"):
             url = (base_url or "").strip().rstrip("/")
+            default_model = "gpt-4o-mini"
             if not url:
-                if prov == "openrouter":
+                if prov == "cloudflare":
+                    acct = (cloudflare_account_id or "").strip()
+                    if not acct or not api_key:
+                        return None
+                    url = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/v1"
+                    default_model = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+                elif prov == "openrouter":
                     url = "https://openrouter.ai/api/v1"
                 elif prov == "groq":
                     url = "https://api.groq.com/openai/v1"
@@ -40,10 +48,10 @@ async def call_llm_provider(
             if api_key:
                 headers["Authorization"] = f"Bearer {api_key}"
             payload = {
-                "model": model or "gpt-4o-mini",
+                "model": (model or "").strip() or default_model,
                 "messages": messages,
-                "temperature": 0.8,
-                "max_tokens": 512,
+                "temperature": 0.9,
+                "max_tokens": 360,
                 "stream": False,
             }
             async with httpx.AsyncClient(timeout=timeout) as client:

@@ -1,0 +1,71 @@
+name: LISA V1.0 Multi-Platform Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v1.*"
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . pyinstaller
+      - name: Build & smoke-test LISA-V1.0-win64.exe
+        shell: pwsh
+        run: ./scripts/build_windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LISA-V1.0-Windows
+          path: dist/LISA-V1.0-win64.exe
+
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Install Gradle & sync web stage assets
+        run: |
+          python3 scripts/build_icons.py
+          mkdir -p packaging/android/app/src/main/assets/web
+          cp -r lisa_client/web/* packaging/android/app/src/main/assets/web/
+      - name: Build Debug & Release Unsigned APKs
+        run: |
+          sudo apt-get update && sudo apt-get install -y gradle || true
+          cd packaging/android
+          gradle assembleDebug assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LISA-V1.0-Android-APK
+          path: packaging/android/app/build/outputs/apk/**/*.apk
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          pip3 install -e . pyinstaller
+      - name: Build & smoke-test LISA.app
+        run: bash packaging/macos/build_macos_app.sh
+      - name: Package macOS .app archive
+        run: ditto -c -k --sequesterRsrc --keepParent dist/LISA.app dist/LISA-V1.0-macos.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LISA-V1.0-macOS
+          path: dist/LISA-V1.0-macos.zip

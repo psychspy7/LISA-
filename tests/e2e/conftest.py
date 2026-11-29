@@ -35,7 +35,7 @@ from tests.e2e.harness import (
 
 
 LISA_ROOT = Path(os.environ.get("LISA_ROOT", str(_REPO_ROOT_PATH))).resolve()
-LISA_REF_DIR = Path(os.environ.get("LISA_REF_DIR", r"C:\Users\HP\Downloads\LISA AI\assets\suite\references"))
+LISA_REF_DIR = Path(os.environ.get("LISA_REF_DIR", str(_REPO_ROOT_PATH / "assets" / "references")))
 DEFAULT_OWNER_SECRET = "LisaOwnerPass!2026"
 
 

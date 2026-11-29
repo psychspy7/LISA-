@@ -6,6 +6,7 @@
   --text-muted: #9b878e;
   --glass-bg: rgba(14, 8, 13, 0.90);
   --glass-border: rgba(166, 30, 63, 0.34);
+  --bg-blur: 2px;
 }
 
 * {
@@ -28,9 +29,28 @@ html, body {
   position: relative;
   width: 100vw;
   height: 100vh;
+  background-color: var(--bg-base);
+  overflow: hidden;
+}
+
+/* Pre-blurred bokeh studio backdrop + adjustable extra blur */
+#stage-bg {
+  position: fixed;
+  inset: -16px;
+  z-index: 0;
+  pointer-events: none;
+  background: url('../assets/stage_bg.png') center / cover no-repeat, var(--bg-base);
+  filter: blur(var(--bg-blur));
+}
+
+/* Dark outer studio vignette preserving crisp #08060a corners */
+#stage-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
   background:
-    radial-gradient(ellipse 62% 58% at 50% 48%, rgba(107, 16, 40, 0.42) 0%, rgba(56, 9, 24, 0.18) 52%, rgba(8, 6, 10, 0.0) 82%),
-    var(--bg-base);
+    radial-gradient(ellipse 72% 72% at 50% 48%, rgba(8, 6, 10, 0.0) 40%, rgba(8, 6, 10, 0.65) 82%, rgba(8, 6, 10, 0.96) 100%);
 }
 
 #pixi-container {
@@ -48,6 +68,40 @@ html, body {
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/* Top-left zoom controls */
+.zoom-controls {
+  position: fixed;
+  top: 14px;
+  left: 16px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 7px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+}
+.zoom-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 15px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.zoom-label {
+  min-width: 48px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  border-radius: 999px;
+  padding: 4px 8px;
 }
 
 /* Top-right compact companion status bar */
@@ -246,16 +300,16 @@ html, body {
   position: fixed;
   top: 62px;
   right: 16px;
-  width: min(360px, 90vw);
+  width: min(380px, 92vw);
   max-height: calc(100vh - 96px);
   overflow-y: auto;
   z-index: 30;
   display: none;
   flex-direction: column;
-  gap: 14px;
-  padding: 20px;
+  gap: 12px;
+  padding: 18px;
   border-radius: 18px;
-  background: rgba(14, 7, 11, 0.94);
+  background: rgba(14, 7, 11, 0.95);
   border: 1px solid var(--glass-border);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72);
 }
@@ -279,6 +333,14 @@ html, body {
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+.drawer-section-title {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #d48a9c;
+  font-weight: 600;
+}
+
 .field-row {
   display: flex;
   justify-content: space-between;
@@ -290,7 +352,7 @@ html, body {
   color: var(--text-muted);
 }
 .field-input {
-  width: 175px;
+  width: 185px;
   padding: 6px 9px;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -302,11 +364,17 @@ html, body {
   background: #14080e;
 }
 
+.settings-status {
+  font-size: 12px;
+  color: #d9a7b3;
+  min-height: 16px;
+}
+
 #memory-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 140px;
+  max-height: 120px;
   overflow-y: auto;
   font-size: 12px;
   color: var(--text-muted);
@@ -346,4 +414,196 @@ html, body {
 }
 .primary-btn:hover {
   background: #c1264b;
+}
+.secondary-btn {
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(214, 60, 98, 0.5);
+  background: rgba(107, 16, 40, 0.38);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.secondary-btn:hover {
+  background: rgba(166, 30, 63, 0.6);
+}
+.drawer-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+textarea.field-input {
+  min-height: 54px;
+  resize: vertical;
+  font-family: inherit;
+}
+
+/* Flagship LISA V1.0 x KITTY CORP Animated Boot Splash */
+.boot-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(166, 30, 63, 0.28) 0%, rgba(28, 7, 16, 0.94) 48%, #08060a 100%);
+  backdrop-filter: blur(18px);
+  transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.55s ease;
+  overflow: hidden;
+}
+.boot-splash.is-fading {
+  opacity: 0;
+  pointer-events: none;
+}
+.boot-splash.is-hidden {
+  display: none !important;
+  opacity: 0;
+  pointer-events: none;
+}
+.splash-aura-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgba(214, 60, 98, 0.26);
+  pointer-events: none;
+}
+.splash-ring-outer {
+  width: 680px;
+  height: 680px;
+  border-top-color: rgba(240, 178, 122, 0.52);
+  border-right-color: rgba(193, 38, 75, 0.42);
+  animation: splashSpinSlow 14s linear infinite;
+}
+.splash-ring-inner {
+  width: 500px;
+  height: 500px;
+  border-bottom-color: rgba(240, 178, 122, 0.42);
+  border-left-color: rgba(166, 30, 63, 0.55);
+  animation: splashSpinReverse 9s linear infinite;
+}
+.splash-card {
+  position: relative;
+  z-index: 2;
+  width: min(500px, 92vw);
+  padding: 20px 22px 18px;
+  border-radius: 22px;
+  background: linear-gradient(155deg, rgba(22, 10, 17, 0.94) 0%, rgba(10, 6, 10, 0.97) 100%);
+  border: 1px solid rgba(214, 60, 98, 0.38);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.78), 0 0 42px rgba(166, 30, 63, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: splashCardEnter 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.splash-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.splash-emblem {
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
+  box-shadow: 0 0 20px rgba(214, 60, 98, 0.45);
+  animation: splashEmblemPulse 2.6s ease-in-out infinite;
+}
+.splash-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.splash-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: #e8b892;
+  text-transform: uppercase;
+}
+.splash-title {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #f9eef1;
+}
+.splash-title span {
+  font-weight: 600;
+  color: #e35d7f;
+}
+.splash-video-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(232, 184, 146, 0.24);
+  background: #060408;
+}
+.splash-video-frame video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.splash-video-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 32px rgba(8, 6, 10, 0.72);
+}
+.splash-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.splash-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+.splash-progress-fill {
+  width: 24%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #9d1839 0%, #e8587b 55%, #f0c094 100%);
+  box-shadow: 0 0 14px rgba(232, 88, 123, 0.7);
+  transition: width 0.35s ease;
+  animation: splashBarShimmer 1.8s ease-in-out infinite;
+}
+.splash-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.splash-status-text {
+  font-size: 11px;
+  color: #cbb4bc;
+}
+.splash-skip-btn {
+  padding: 5px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  border-color: rgba(232, 184, 146, 0.42);
+}
+@keyframes splashSpinSlow {
+  to { transform: rotate(360deg); }
+}
+@keyframes splashSpinReverse {
+  to { transform: rotate(-360deg); }
+}
+@keyframes splashEmblemPulse {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 8px rgba(214, 60, 98, 0.35)); }
+  50% { transform: scale(1.05); filter: drop-shadow(0 0 18px rgba(240, 178, 122, 0.6)); }
+}
+@keyframes splashBarShimmer {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.22); }
+}
+@keyframes splashCardEnter {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }

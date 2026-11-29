@@ -56,6 +56,11 @@ class _AuditedHTTPRequestHandler(SimpleHTTPRequestHandler):
         self._audit_log.append((self.command, self.path, self._last_status))
 
 
+class _HighBacklogHTTPServer(ThreadingHTTPServer):
+    request_queue_size = 64
+    daemon_threads = True
+
+
 class StaticStageServer:
     """Ephemeral localhost static HTTP server for `lisa_client/web` or test pages."""
 
@@ -67,7 +72,7 @@ class StaticStageServer:
             directory=str(self.root_dir),
             audit_log=self.requests,
         )
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        self._server = _HighBacklogHTTPServer(("127.0.0.1", 0), handler)
         self.port = int(self._server.server_address[1])
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
 
@@ -181,10 +186,13 @@ class EdgeCDPStageDriver:
                     f"Headless browser exited early ({self._proc.returncode}): {self._proc.stderr_text[-500:]}"
                 )
             if active_port_file.is_file():
-                lines = active_port_file.read_text(encoding="utf-8", errors="replace").splitlines()
-                if lines and lines[0].strip().isdigit():
-                    cdp_port = int(lines[0].strip())
-                    break
+                try:
+                    lines = active_port_file.read_text(encoding="utf-8", errors="replace").splitlines()
+                    if lines and lines[0].strip().isdigit():
+                        cdp_port = int(lines[0].strip())
+                        break
+                except OSError:
+                    pass
             time.sleep(0.05)
 
         if cdp_port is None:
@@ -338,9 +346,15 @@ class EdgeCDPStageDriver:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             self.pump_events(0.05)
-            state = self.evaluate("document.readyState", timeout=2.0)
-            if state == "complete":
-                return
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            try:
+                state = self.evaluate("document.readyState", timeout=min(4.0, max(0.5, remaining)))
+                if state == "complete":
+                    return
+            except WsTimeoutError:
+                pass
         raise TimeoutError(f"Timed out waiting for page load: {url}")
 
     def evaluate(self, expression: str, timeout: float = 5.0, await_promise: bool = True) -> Any:
@@ -367,7 +381,7 @@ class EdgeCDPStageDriver:
                     return True
             except Exception:
                 pass
-            time.sleep(interval)
+            self.pump_events(interval)
         return False
 
     def capture_screenshot(self, out_path: Optional[Path] = None) -> Image.Image:

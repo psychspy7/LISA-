@@ -3,21 +3,71 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LISA — Kitty Corp</title>
+  <title>LISA V1.0 — KITTY CORP</title>
   <link rel="icon" href="favicon.ico" type="image/x-icon">
   <link rel="stylesheet" href="css/stage.css">
 </head>
 <body>
   <div id="stage-shell">
+    <!-- Animated LISA V1.0 x KITTY CORP Flagship Boot Loading Screen -->
+    <div id="boot-splash" data-testid="boot-splash" class="boot-splash" role="status" aria-label="LISA V1.0 Loading">
+      <div class="splash-aura-ring splash-ring-outer" aria-hidden="true"></div>
+      <div class="splash-aura-ring splash-ring-inner" aria-hidden="true"></div>
+      <div class="splash-card">
+        <div class="splash-brand-row">
+          <img id="splash-emblem" src="assets/lisa-icon-256.png" alt="LISA V1.0 Emblem" class="splash-emblem">
+          <div class="splash-titles">
+            <span class="splash-kicker">KITTY CORP FLAGSHIP · V1.0</span>
+            <h1 class="splash-title">LISA <span>× KITTY AI</span></h1>
+          </div>
+        </div>
+        <div class="splash-video-frame">
+          <video id="splash-video" data-src="assets/kitty-corp-intro.mp4" muted playsinline preload="none"></video>
+          <div class="splash-video-vignette" aria-hidden="true"></div>
+        </div>
+        <div class="splash-progress-wrap">
+          <div class="splash-progress-track">
+            <div id="splash-progress-fill" class="splash-progress-fill"></div>
+          </div>
+          <div class="splash-footer-row">
+            <span id="splash-status-text" class="splash-status-text">Initializing 2.5D neural stage &amp; voice synth…</span>
+            <button id="splash-skip-btn" data-testid="splash-skip-btn" class="hud-btn splash-skip-btn" type="button">Enter Stage →</button>
+          </div>
+        </div>
+      </div>
+      <script>
+        (function () {
+          var el = document.getElementById('boot-splash');
+          var splashMatch = location.search.match(/[?&]splash=([^&]+)/);
+          var forceSplash = splashMatch && (splashMatch[1] === '1' || splashMatch[1] === 'hold');
+          var noSplash = /[?&]nosplash=1\b/.test(location.search);
+          if (el && (noSplash || (navigator.webdriver && !forceSplash))) {
+            el.classList.add('is-hidden');
+            el.style.display = 'none';
+          }
+        })();
+      </script>
+    </div>
+
+    <!-- Blurred atmospheric depth-of-field studio backdrop behind sharp character -->
+    <div id="stage-bg" aria-hidden="true"></div>
+
     <div id="pixi-container"></div>
 
-    <!-- Top status & quick controls -->
+    <!-- Top-right status & quick controls -->
     <header id="top-hud">
       <span id="status-dot" class="status-dot offline"></span>
       <span id="conn-label">Offline</span>
       <button id="owner-btn" class="hud-btn" data-testid="owner-btn" aria-label="Owner Login">Owner</button>
       <button id="settings-btn" class="hud-btn" data-testid="settings-btn" aria-label="Settings">Settings</button>
     </header>
+
+    <!-- User Zoom Controls (top-left compact glass bar) -->
+    <div id="zoom-controls" class="zoom-controls" role="group" aria-label="Character Zoom Controls">
+      <button id="zoom-out-btn" class="hud-btn zoom-btn" data-testid="zoom-out-btn" aria-label="Zoom out" title="Zoom out (-)">-</button>
+      <button id="zoom-reset-btn" class="hud-btn zoom-label" data-testid="zoom-reset-btn" aria-label="Reset zoom" title="Reset framing (Breast-up)">100%</button>
+      <button id="zoom-in-btn" class="hud-btn zoom-btn" data-testid="zoom-in-btn" aria-label="Zoom in" title="Zoom in (+)">+</button>
+    </div>
 
     <!-- Thinking & Live Subtitle Overlay -->
     <div id="thinking-indicator" data-testid="thinking-indicator" class="thinking-indicator">
@@ -36,7 +86,7 @@
       <button id="send-btn" data-testid="send-btn" aria-label="Send message">&gt;</button>
     </footer>
 
-    <!-- Settings Drawer (Amika-inspired companion controls) -->
+    <!-- Settings Drawer (Amika-inspired companion controls + Cloudflare Workers AI) -->
     <aside id="settings-drawer" data-testid="settings-drawer">
       <div class="drawer-header">
         <span>LISA Companion Settings</span>
@@ -53,12 +103,153 @@
           <input id="volume-slider" data-testid="volume-slider" class="field-input" type="range" min="0" max="100" value="80">
         </div>
         <div class="field-row">
+          <label for="cfg-bg-blur">Background Blur</label>
+          <input id="cfg-bg-blur" data-testid="bg-blur-slider" class="field-input" type="range" min="0" max="40" value="2">
+        </div>
+        <div class="field-row">
+          <label for="cfg-outfit">Outfit Style</label>
+          <select id="cfg-outfit" class="field-input">
+            <option value="dress">Cute Velvet Dress</option>
+            <option value="classic">Classic Crop Top</option>
+          </select>
+        </div>
+        <div class="field-row">
           <label for="cfg-proactive">Proactive Frequency</label>
           <select id="cfg-proactive" class="field-input">
             <option value="normal">Normal</option>
             <option value="rarely">Rarely</option>
             <option value="off">Off</option>
           </select>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-section-title">Texting / Chat API (LLM)</div>
+        <div class="field-row">
+          <label for="cfg-llm-provider">AI Provider</label>
+          <select id="cfg-llm-provider" class="field-input">
+            <option value="kitty_ai">KITTY AI (kitty-ai-v2)</option>
+            <option value="offline">Offline Brain</option>
+            <option value="cloudflare">Cloudflare Workers AI</option>
+            <option value="openai">OpenAI</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="groq">Groq</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="ollama">Ollama (Local)</option>
+            <option value="openai_compat">Custom OpenAI-Compat</option>
+          </select>
+        </div>
+        <div class="field-row">
+          <label for="cfg-kitty-url">KITTY AI URL</label>
+          <input id="cfg-kitty-url" class="field-input" type="text" value="https://kitty-ai-v2.kitty-ai.workers.dev" placeholder="https://kitty-ai-v2.kitty-ai.workers.dev">
+        </div>
+        <div class="field-row">
+          <label for="cfg-kitty-token">KITTY ID Token</label>
+          <input id="cfg-kitty-token" class="field-input" type="password" placeholder="Optional manual Firebase token (or use Google Connect)" autocomplete="off">
+        </div>
+        <div id="kitty-auth-status" class="settings-status">KITTY AI: Not connected yet (click Owner then Connect Google).</div>
+        <div class="drawer-actions">
+          <button id="kitty-login-btn" type="button" class="secondary-btn">Connect KITTY AI (Google)</button>
+          <button id="kitty-logout-btn" type="button" class="secondary-btn">Disconnect</button>
+        </div>
+        <div class="field-row">
+          <label for="cfg-llm-model">AI Model</label>
+          <input id="cfg-llm-model" class="field-input" type="text" placeholder="@cf/meta/llama-3.3-70b-instruct-fp8-fast">
+        </div>
+        <div class="field-row">
+          <label for="cfg-llm-base-url">LLM Base URL</label>
+          <input id="cfg-llm-base-url" class="field-input" type="text" placeholder="Optional custom API base URL">
+        </div>
+        <div class="field-row">
+          <label for="cfg-cf-account-id">CF Account ID</label>
+          <input id="cfg-cf-account-id" data-testid="cf-account-id" class="field-input" type="text" placeholder="Cloudflare Account ID" autocomplete="off">
+        </div>
+        <div class="field-row">
+          <label for="cfg-cf-api-key">Cloudflare API Key</label>
+          <input id="cfg-cf-api-key" data-testid="cf-api-key" class="field-input" type="password" placeholder="Enter Cloudflare API Key" autocomplete="off">
+        </div>
+        <div class="field-row">
+          <label for="cfg-openai-key">OpenAI API Key</label>
+          <input id="cfg-openai-key" class="field-input" type="password" placeholder="sk-... (Chat / TTS / STT)" autocomplete="off">
+        </div>
+        <div class="field-row">
+          <label for="cfg-openrouter-key">OpenRouter Key</label>
+          <input id="cfg-openrouter-key" class="field-input" type="password" placeholder="sk-or-..." autocomplete="off">
+        </div>
+        <div class="field-row">
+          <label for="cfg-groq-key">Groq API Key</label>
+          <input id="cfg-groq-key" class="field-input" type="password" placeholder="gsk_... (Chat / Whisper)" autocomplete="off">
+        </div>
+        <div class="field-row">
+          <label for="cfg-gemini-key">Gemini API Key</label>
+          <input id="cfg-gemini-key" class="field-input" type="password" placeholder="AIza..." autocomplete="off">
+        </div>
+        <div class="drawer-actions">
+          <button id="test-chat-btn" type="button" class="secondary-btn">Test Chat API</button>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-section-title">Persona &amp; Speaking Style</div>
+        <div class="field-row">
+          <label for="cfg-unfiltered">Speaking Mode</label>
+          <select id="cfg-unfiltered" class="field-input">
+            <option value="true">Unfiltered Expressive (18+ / Raw)</option>
+            <option value="false">Playful Mild (PG-13)</option>
+          </select>
+        </div>
+        <div class="field-row">
+          <label for="cfg-style-notes">Style Tuning</label>
+          <textarea id="cfg-style-notes" class="field-input" placeholder="Extra vibe notes (e.g. brutal tsundere, extra teasing, Japanese phrases)"></textarea>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-section-title">Speaking &amp; Listening (TTS / STT)</div>
+        <div class="field-row">
+          <label for="cfg-tts-provider">Speaking (TTS)</label>
+          <select id="cfg-tts-provider" class="field-input">
+            <option value="sapi5">Windows Voice (Expressive)</option>
+            <option value="gpt_sovits">GPT-SoVITS V1 (Emotional)</option>
+            <option value="fish">Fish Audio (Anime)</option>
+            <option value="cloudflare">Cloudflare MeloTTS</option>
+            <option value="openai">OpenAI TTS (Natural)</option>
+            <option value="elevenlabs">ElevenLabs</option>
+            <option value="openai_compat">Custom TTS URL</option>
+            <option value="offline">Offline Tone</option>
+          </select>
+        </div>
+        <div class="field-row">
+          <label for="cfg-tts-voice">Voice / ID</label>
+          <input id="cfg-tts-voice" class="field-input" type="text" placeholder="MekaHime_Amika / nova / ref ID">
+        </div>
+        <div class="field-row">
+          <label for="cfg-tts-model">TTS Model</label>
+          <input id="cfg-tts-model" class="field-input" type="text" placeholder="tts-1 / eleven_turbo_v2_5">
+        </div>
+        <div class="field-row">
+          <label for="cfg-tts-base-url">TTS Base URL</label>
+          <input id="cfg-tts-base-url" class="field-input" type="text" placeholder="http://127.0.0.1:8002 (GPT-SoVITS) or custom">
+        </div>
+        <div class="field-row">
+          <label for="cfg-fish-key">Fish Audio Key</label>
+          <input id="cfg-fish-key" class="field-input" type="password" placeholder="Fish Audio API Key" autocomplete="off">
+        </div>
+        <div class="field-row">
+          <label for="cfg-elevenlabs-key">ElevenLabs Key</label>
+          <input id="cfg-elevenlabs-key" class="field-input" type="password" placeholder="ElevenLabs API Key" autocomplete="off">
+        </div>
+        <div class="field-row">
+          <label for="cfg-stt-provider">Listening (STT)</label>
+          <select id="cfg-stt-provider" class="field-input">
+            <option value="offline">Offline Fallback</option>
+            <option value="cloudflare">Cloudflare Whisper</option>
+            <option value="groq">Groq Whisper</option>
+            <option value="openai">OpenAI Whisper</option>
+          </select>
+        </div>
+        <div class="drawer-actions">
+          <button id="test-voice-btn" type="button" class="secondary-btn">Test Voice</button>
         </div>
       </div>
 
@@ -80,14 +271,16 @@
         <div id="memory-list">Owner login required to manage deliberate memories.</div>
       </div>
 
-      <button id="save-settings-btn" class="primary-btn">Save & Reconnect</button>
+      <div id="settings-status" class="settings-status"></div>
+      <button id="save-settings-btn" class="primary-btn">Save &amp; Reconnect</button>
     </aside>
 
     <!-- Owner Auth Modal -->
     <div id="auth-modal">
       <div class="modal-card">
-        <h3>Owner Unlock</h3>
-        <input id="auth-passcode" class="field-input" style="width:100%;" type="password" placeholder="Owner passcode">
+        <h3 id="auth-modal-title">Owner Unlock</h3>
+        <p id="auth-hint" style="font-size:12px;color:#b8a4ab;display:none;"></p>
+        <input id="auth-passcode" class="field-input" style="width:100%;" type="password" placeholder="Owner passcode (min 6 chars)">
         <span id="auth-error" style="display:none;color:#ff6b81;font-size:12px;">Invalid passcode</span>
         <button id="auth-submit-btn" class="primary-btn">Unlock</button>
         <button id="auth-cancel-btn" class="hud-btn">Cancel</button>

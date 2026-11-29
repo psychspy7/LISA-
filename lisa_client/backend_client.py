@@ -138,7 +138,7 @@ class BackendBridge:
                         json.dumps(
                             {
                                 "type": "hello",
-                                "client_version": "0.1.0",
+                                "client_version": "1.0.0",
                                 "capabilities": {
                                     "audio": True,
                                     "camera_consent": False,

@@ -345,7 +345,7 @@ def test_client_config_secret_isolation_and_url_checks() -> None:
     assert cfg.camera_consent is False
 
     # Reject unknown / secret keys
-    for bad_key in ("openrouter_api_key", "api_key", "secret", "password", "private_key", "unknown_field"):
+    for bad_key in ("openrouter_api_key", "cloudflare_api_key", "kitty_ai_token", "api_key", "secret", "password", "private_key", "unknown_field"):
         with pytest.raises(ValidationError):
             ClientConfig(**{bad_key: "value"})  # type: ignore[arg-type]
 
@@ -375,15 +375,46 @@ def test_server_config_secret_isolation_and_masking() -> None:
         mode="remote",
         openrouter_api_key="sk-or-v1-1234567890abcd",
         gemini_api_key="short",
+        cloudflare_account_id="cf-acct-123",
+        cloudflare_api_key="cf-token-xyz-9876",
+        kitty_ai_token="fb-id-token-4321",
     )
     projected = srv.to_masked_settings()
     assert projected["configured_keys"]["openrouter_api_key"] is True
     assert projected["masked_keys"]["openrouter_api_key"] == "••••abcd"
     assert projected["configured_keys"]["gemini_api_key"] is True
     assert projected["masked_keys"]["gemini_api_key"] == "••••"
+    assert projected["configured_keys"]["cloudflare_api_key"] is True
+    assert projected["masked_keys"]["cloudflare_api_key"] == "••••9876"
+    assert projected["configured_keys"]["kitty_ai_token"] is True
+    assert projected["masked_keys"]["kitty_ai_token"] == "••••4321"
+    assert projected["cloudflare_account_id"] == "cf-acct-123"
     assert projected["configured_keys"]["openai_api_key"] is False
     assert projected["masked_keys"]["openai_api_key"] is None
     assert "sk-or-v1-1234567890abcd" not in str(projected)
+    assert "cf-token-xyz-9876" not in str(projected)
+    assert "fb-id-token-4321" not in str(projected)
+
+
+def test_kitty_ai_sse_stream_parser() -> None:
+    from lisa_server.brain.kitty_ai import _parse_sse_stream_text
+
+    sse = (
+        "event: ping\ndata: {}\n\n"
+        "event: delta\ndata: {\"text\": \"[playful]Hey \"}\n\n"
+        "event: delta\ndata: {\"text\": \"Sir~[gesture:wave]\"}\n\n"
+        "event: done\ndata: {\"requestId\": \"req-1\"}\n\n"
+    )
+    assert _parse_sse_stream_text(sse) == "[playful]Hey Sir~[gesture:wave]"
+
+
+def test_amika_gpt_sovits_emotion_remap() -> None:
+    from lisa_server.voice.amika_voice import format_amika_tts_text, map_emotion_to_v1
+
+    assert map_emotion_to_v1("tsundere") == "tsun2"
+    assert map_emotion_to_v1("casual_happy") == "happy2"
+    assert map_emotion_to_v1("intimate_flustered") == "shy3"
+    assert format_amika_tts_text("Hey there!", "tsundere") == "【tsun2】.Hey there!"
 
 
 def test_quiet_hours_wrap_around_and_edge_cases() -> None:

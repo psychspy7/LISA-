@@ -370,7 +370,7 @@ class WsTtsAudio(BaseModel):
     turn_id: str = Field(min_length=1)
     sentence_id: int = Field(ge=0)
     audio_b64: str
-    format: Literal["wav"] = "wav"
+    format: Literal["wav", "mp3"] = "wav"
     emotion: str
     pause_after_ms: int = Field(default=200, ge=0, le=5000)
     sfx: str | None = None

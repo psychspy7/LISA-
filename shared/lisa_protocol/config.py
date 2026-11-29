@@ -125,6 +125,8 @@ FORBIDDEN_CLIENT_SECRET_KEYS: frozenset[str] = frozenset(
         "elevenlabs_api_key",
         "fish_api_key",
         "anthropic_api_key",
+        "cloudflare_api_key",
+        "kitty_ai_token",
         "hf_token",
     }
 )
@@ -274,6 +276,8 @@ _SERVER_SECRET_FIELDS: tuple[str, ...] = (
     "elevenlabs_api_key",
     "fish_api_key",
     "anthropic_api_key",
+    "cloudflare_api_key",
+    "kitty_ai_token",
 )
 
 
@@ -301,9 +305,15 @@ class ServerConfig(BaseModel):
 
     llm_provider: str = "offline"
     llm_model: str = ""
+    llm_base_url: str = ""
+    kitty_ai_url: str = "https://kitty-ai-v2.kitty-ai.workers.dev"
     ollama_base_url: str = "http://127.0.0.1:11434"
+    cloudflare_account_id: str = ""
     stt_provider: str = "offline"
     tts_provider: str = "offline"
+    tts_model: str = ""
+    tts_voice: str = "nova"
+    tts_base_url: str = ""
     vision_enabled: bool = False
     vlm_url: str = ""
 
@@ -317,6 +327,8 @@ class ServerConfig(BaseModel):
     elevenlabs_api_key: SecretStr | None = None
     fish_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
+    cloudflare_api_key: SecretStr | None = None
+    kitty_ai_token: SecretStr | None = None
 
     def to_masked_settings(self) -> dict[str, Any]:
         """Return a safe, owner-viewable projection with all provider keys masked."""
@@ -332,8 +344,14 @@ class ServerConfig(BaseModel):
         return {
             "llm_provider": self.llm_provider,
             "llm_model": self.llm_model,
+            "llm_base_url": self.llm_base_url,
+            "kitty_ai_url": self.kitty_ai_url,
+            "cloudflare_account_id": self.cloudflare_account_id,
             "stt_provider": self.stt_provider,
             "tts_provider": self.tts_provider,
+            "tts_model": self.tts_model,
+            "tts_voice": self.tts_voice,
+            "tts_base_url": self.tts_base_url,
             "vision_enabled": self.vision_enabled,
             "configured_keys": configured_keys,
             "masked_keys": masked_keys,

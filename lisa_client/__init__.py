@@ -1,3 +1,3 @@
-"""LISA Desktop Client package."""
+"""LISA V1.0 Desktop & Unified Client package."""
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"

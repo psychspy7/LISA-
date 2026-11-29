@@ -1,5 +1,5 @@
 /**
- * LISA Companion Stage Controller (UI, WebSocket dialog, Tap/PTT mic, Settings, Auth).
+ * LISA Companion Stage Controller (UI, WebSocket dialog, Zoom, Blur, Mic, Cloudflare Settings, Auth).
  */
 (function (global) {
   'use strict';
@@ -14,10 +14,8 @@
     _wsReady: false,
     _role: 'visitor',
     _activeTurnId: null,
-    _micMode: 'idle',
     _pttHolding: false,
     _pttTimer: null,
-    _micPressStarted: 0,
     _subtitleTimer: null,
     _subtitleBuf: '',
 
@@ -25,8 +23,10 @@
     _micCtx: null,
     _micProc: null,
     _micActive: false,
+    _hasBackendCfg: Boolean(cfg.backendUrl || cfg.wsUrl || cfg.token),
 
     async start() {
+      this._initBootSplash();
       this.refreshConfig(global.__LISA_CONFIG__, false);
       this._bindDOM();
 
@@ -67,10 +67,299 @@
       }
 
       if (global.AvatarEngine) {
-        await global.AvatarEngine.init(document.getElementById('pixi-container'), 'assets/lisa/rig.json');
+        // Defer WebGL/Canvas init by one tick so document.readyState reaches 'complete' immediately
+        setTimeout(() => {
+          global.AvatarEngine.init(document.getElementById('pixi-container'), 'assets/lisa/rig.json');
+        }, 0);
       }
 
       this._connectWsWithBackoff(800);
+    },
+
+    _initBootSplash() {
+      const splash = document.getElementById('boot-splash');
+      const video = document.getElementById('splash-video');
+      const bar = document.getElementById('splash-progress-fill');
+      const status = document.getElementById('splash-status-text');
+      const skipBtn = document.getElementById('splash-skip-btn');
+      const params = new URLSearchParams(global.location.search || '');
+      const splashParam = params.get('splash') || '';
+      const forceSplash = splashParam === '1' || splashParam === 'hold';
+      const holdSplash = splashParam === 'hold';
+      const noSplash = params.get('nosplash') === '1';
+      const isAutomated = Boolean(global.navigator && global.navigator.webdriver) && !forceSplash;
+
+      const videoSrc = video ? (video.getAttribute('src') || video.dataset.src || '') : '';
+      global.__LISA_BOOT_SPLASH__ = {
+        videoSrc: videoSrc || null,
+        emblemSrc: 'assets/lisa-icon-256.png',
+        visible: Boolean(splash && !noSplash && !isAutomated),
+        dismissed: Boolean(!splash || noSplash || isAutomated),
+      };
+
+      if (!splash || noSplash || isAutomated) {
+        if (splash) {
+          splash.classList.add('is-hidden');
+          splash.style.display = 'none';
+        }
+        return;
+      }
+
+      if (video && !video.getAttribute('src') && videoSrc) {
+        video.setAttribute('preload', 'auto');
+        video.setAttribute('src', videoSrc);
+      }
+
+      if (skipBtn) {
+        skipBtn.addEventListener('click', () => this.dismissSplash(), { once: true });
+      }
+
+      let pct = 28;
+      const timer = global.setInterval(() => {
+        const avatarReady = Boolean(global.AvatarEngine && global.AvatarEngine.getDebugState().frameCount >= 4);
+        pct = Math.min(avatarReady ? 94 : 78, pct + (avatarReady ? 14 : 7));
+        if (bar) bar.style.width = `${pct}%`;
+        if (status && avatarReady) {
+          status.textContent = 'KITTY CORP neural stage ready — entering…';
+        }
+      }, 280);
+
+      const finish = () => {
+        global.clearInterval(timer);
+        if (bar) bar.style.width = '100%';
+        if (!holdSplash) this.dismissSplash();
+      };
+
+      if (video) {
+        if (holdSplash) video.loop = true;
+        video.addEventListener('ended', finish, { once: true });
+        video.addEventListener('error', () => global.setTimeout(finish, 1200), { once: true });
+        try {
+          const p = video.play();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch (_err) {}
+      }
+
+      // Safety cap so stage always opens promptly even if autoplay is stalled or video is long
+      if (!holdSplash) {
+        this._splashMaxTimer = global.setTimeout(finish, 4600);
+      }
+    },
+
+    dismissSplash() {
+      if (this._splashMaxTimer) {
+        global.clearTimeout(this._splashMaxTimer);
+        this._splashMaxTimer = null;
+      }
+      const splash = document.getElementById('boot-splash');
+      if (!splash || splash.classList.contains('is-hidden')) return;
+      const bar = document.getElementById('splash-progress-fill');
+      if (bar) bar.style.width = '100%';
+      splash.classList.add('is-fading');
+      if (global.__LISA_BOOT_SPLASH__) {
+        global.__LISA_BOOT_SPLASH__.visible = false;
+        global.__LISA_BOOT_SPLASH__.dismissed = true;
+      }
+      global.setTimeout(() => {
+        splash.classList.add('is-hidden');
+        splash.style.display = 'none';
+      }, 560);
+    },
+
+    _updateZoomLabel() {
+      const resetBtn = document.getElementById('zoom-reset-btn');
+      if (resetBtn && global.AvatarEngine && typeof global.AvatarEngine.getUserZoom === 'function') {
+        const pct = Math.round(global.AvatarEngine.getUserZoom() * 100);
+        resetBtn.textContent = `${pct}%`;
+      }
+    },
+
+    _setSettingsStatus(text, isError = false) {
+      const el = document.getElementById('settings-status');
+      if (!el) return;
+      el.textContent = text || '';
+      el.style.color = isError ? '#ff7b8f' : '#d9a7b3';
+    },
+
+    async _hydrateOwnerSettings() {
+      if (!AUTH_TOKEN || this._role !== 'owner') return;
+      try {
+        const resp = await fetch(`${BACKEND_URL}/api/v1/settings`, {
+          headers: { Authorization: `Bearer ${AUTH_TOKEN}` },
+        });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const prov = data.providers || {};
+        const prof = data.user_profile || {};
+        const pers = data.persona || {};
+
+        const setVal = (id, val) => {
+          const el = document.getElementById(id);
+          if (el && val !== undefined && val !== null && val !== '') el.value = String(val);
+        };
+        setVal('cfg-proactive', data.proactive_frequency || 'normal');
+        setVal('cfg-user-name', prof.name);
+        setVal('cfg-user-city', prof.city);
+        setVal('cfg-llm-provider', prov.llm_provider);
+        setVal('cfg-llm-model', prov.llm_model);
+        setVal('cfg-llm-base-url', prov.llm_base_url);
+        setVal('cfg-kitty-url', prov.kitty_ai_url);
+        setVal('cfg-cf-account-id', prov.cloudflare_account_id);
+        setVal('cfg-tts-provider', prov.tts_provider);
+        setVal('cfg-tts-voice', prov.tts_voice);
+        setVal('cfg-tts-model', prov.tts_model);
+        setVal('cfg-tts-base-url', prov.tts_base_url);
+        setVal('cfg-stt-provider', prov.stt_provider);
+        setVal('cfg-unfiltered', pers.unfiltered_mode === false ? 'false' : 'true');
+        setVal('cfg-style-notes', pers.style_notes);
+        if (pers.outfit) {
+          setVal('cfg-outfit', pers.outfit);
+          if (global.AvatarEngine && typeof global.AvatarEngine.setOutfit === 'function') {
+            global.AvatarEngine.setOutfit(pers.outfit);
+          }
+        }
+
+        const keyPlaceholders = {
+          'cfg-cf-api-key': 'cloudflare_api_key',
+          'cfg-openai-key': 'openai_api_key',
+          'cfg-openrouter-key': 'openrouter_api_key',
+          'cfg-groq-key': 'groq_api_key',
+          'cfg-gemini-key': 'gemini_api_key',
+          'cfg-elevenlabs-key': 'elevenlabs_api_key',
+          'cfg-fish-key': 'fish_api_key',
+          'cfg-kitty-token': 'kitty_ai_token',
+        };
+        const mk = prov.masked_keys || {};
+        for (const [elId, secretName] of Object.entries(keyPlaceholders)) {
+          const el = document.getElementById(elId);
+          if (el && mk[secretName]) {
+            el.placeholder = `Saved (${mk[secretName]}) · enter to replace`;
+          }
+        }
+        await this._refreshKittyStatus();
+      } catch (_err) {
+        // ignore network issues while offline
+      }
+    },
+
+    async _saveSettingsToBackend(closeDrawer = false) {
+      const urlInput = document.getElementById('cfg-backend-url');
+      if (urlInput && urlInput.value.trim()) {
+        const nextBase = urlInput.value.trim().replace(/\/+$/, '');
+        if (nextBase !== BACKEND_URL) {
+          BACKEND_URL = nextBase;
+          WS_URL = BACKEND_URL.replace(/^http/, 'ws') + '/ws/v1/dialog';
+          this._reconnectWs();
+        }
+      }
+
+      const secretFieldMap = {
+        'cfg-cf-api-key': 'cloudflare_api_key',
+        'cfg-openai-key': 'openai_api_key',
+        'cfg-openrouter-key': 'openrouter_api_key',
+        'cfg-groq-key': 'groq_api_key',
+        'cfg-gemini-key': 'gemini_api_key',
+        'cfg-elevenlabs-key': 'elevenlabs_api_key',
+        'cfg-fish-key': 'fish_api_key',
+        'cfg-kitty-token': 'kitty_ai_token',
+      };
+      const val = (id, fallback = '') => {
+        const el = document.getElementById(id);
+        return el ? el.value.trim() : fallback;
+      };
+
+      const hasAnyNewSecret = Object.keys(secretFieldMap).some((id) => Boolean(val(id)));
+      if (!AUTH_TOKEN || this._role !== 'owner') {
+        if (hasAnyNewSecret) {
+          this._setSettingsStatus('Click Owner (top-right) to unlock before saving API keys.', true);
+          const authModal = document.getElementById('auth-modal');
+          if (authModal) authModal.classList.add('open');
+          return false;
+        }
+        if (closeDrawer) {
+          const settingsDrawer = document.getElementById('settings-drawer');
+          if (settingsDrawer) settingsDrawer.classList.remove('open');
+        }
+        return false;
+      }
+
+      const payload = {
+        proactive_frequency: val('cfg-proactive', 'normal'),
+        user_profile: {
+          name: val('cfg-user-name') || 'Owner',
+          city: val('cfg-user-city'),
+        },
+        persona: {
+          unfiltered_mode: val('cfg-unfiltered', 'true') !== 'false',
+          style_notes: val('cfg-style-notes'),
+          outfit: val('cfg-outfit', 'dress') || 'dress',
+        },
+        providers: {
+          llm_provider: val('cfg-llm-provider', 'offline'),
+          llm_model: val('cfg-llm-model'),
+          llm_base_url: val('cfg-llm-base-url'),
+          kitty_ai_url: val('cfg-kitty-url') || 'https://kitty-ai-v2.kitty-ai.workers.dev',
+          cloudflare_account_id: val('cfg-cf-account-id'),
+          tts_provider: val('cfg-tts-provider', 'sapi5'),
+          tts_voice: val('cfg-tts-voice') || 'nova',
+          tts_model: val('cfg-tts-model'),
+          tts_base_url: val('cfg-tts-base-url'),
+          stt_provider: val('cfg-stt-provider', 'offline'),
+        },
+      };
+      const secrets = {};
+      for (const [elId, keyName] of Object.entries(secretFieldMap)) {
+        const raw = val(elId);
+        if (raw) secrets[keyName] = raw;
+      }
+      if (Object.keys(secrets).length > 0) {
+        payload.provider_secrets = secrets;
+      }
+
+      const resp = await fetch(`${BACKEND_URL}/api/v1/settings`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${AUTH_TOKEN}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}`);
+      }
+      const updated = await resp.json();
+      const mk = (updated.providers && updated.providers.masked_keys) || {};
+      for (const [elId, keyName] of Object.entries(secretFieldMap)) {
+        const el = document.getElementById(elId);
+        if (el) el.value = '';
+        if (el && mk[keyName]) el.placeholder = `Saved (${mk[keyName]}) · enter to replace`;
+      }
+      this._setSettingsStatus('Saved backend settings.');
+      if (closeDrawer) {
+        const settingsDrawer = document.getElementById('settings-drawer');
+        if (settingsDrawer) settingsDrawer.classList.remove('open');
+      }
+      return true;
+    },
+
+    async _refreshKittyStatus() {
+      const el = document.getElementById('kitty-auth-status');
+      if (!el || !AUTH_TOKEN || this._role !== 'owner') return;
+      try {
+        const resp = await fetch(`${BACKEND_URL}/api/v1/kitty/status`, {
+          headers: { Authorization: `Bearer ${AUTH_TOKEN}` },
+        });
+        if (!resp.ok) return;
+        const st = await resp.json();
+        if (st.connected) {
+          const who = st.email ? st.email : (st.via === 'token' ? 'manual token' : 'Google');
+          el.textContent = `KITTY AI: Connected (${who})`;
+          el.style.color = '#7be69e';
+        } else {
+          el.textContent = 'KITTY AI: Not connected (click Connect KITTY AI (Google)).';
+          el.style.color = '#d9a7b3';
+        }
+      } catch (_err) {}
     },
 
     _bindDOM() {
@@ -83,11 +372,56 @@
       const settingsDrawer = document.getElementById('settings-drawer');
       const closeSettings = document.getElementById('close-settings-btn');
       const volumeSlider = document.getElementById('volume-slider');
+      const bgBlurSlider = document.getElementById('cfg-bg-blur');
       const ownerBtn = document.getElementById('owner-btn');
       const authModal = document.getElementById('auth-modal');
       const authSubmit = document.getElementById('auth-submit-btn');
       const authCancel = document.getElementById('auth-cancel-btn');
       const saveSettingsBtn = document.getElementById('save-settings-btn');
+
+      const zoomInBtn = document.getElementById('zoom-in-btn');
+      const zoomOutBtn = document.getElementById('zoom-out-btn');
+      const zoomResetBtn = document.getElementById('zoom-reset-btn');
+      const stageEl = document.getElementById('pixi-container');
+
+      // Zoom controls (+ / - / Reset / Mouse wheel)
+      if (zoomInBtn) {
+        zoomInBtn.addEventListener('click', () => {
+          if (global.AvatarEngine && global.AvatarEngine.zoomIn) {
+            global.AvatarEngine.zoomIn(0.15);
+            this._updateZoomLabel();
+          }
+        });
+      }
+      if (zoomOutBtn) {
+        zoomOutBtn.addEventListener('click', () => {
+          if (global.AvatarEngine && global.AvatarEngine.zoomOut) {
+            global.AvatarEngine.zoomOut(0.15);
+            this._updateZoomLabel();
+          }
+        });
+      }
+      if (zoomResetBtn) {
+        zoomResetBtn.addEventListener('click', () => {
+          if (global.AvatarEngine && global.AvatarEngine.resetZoom) {
+            global.AvatarEngine.resetZoom();
+            this._updateZoomLabel();
+          }
+        });
+      }
+      if (stageEl) {
+        stageEl.addEventListener(
+          'wheel',
+          (e) => {
+            if (!global.AvatarEngine || !global.AvatarEngine.zoomIn) return;
+            e.preventDefault();
+            if (e.deltaY < 0) global.AvatarEngine.zoomIn(0.08);
+            else global.AvatarEngine.zoomOut(0.08);
+            this._updateZoomLabel();
+          },
+          { passive: false }
+        );
+      }
 
       // Pointer gaze tracking
       document.addEventListener('mousemove', (e) => {
@@ -149,6 +483,10 @@
       if (settingsBtn && settingsDrawer) {
         settingsBtn.addEventListener('click', () => {
           settingsDrawer.classList.toggle('open');
+          if (settingsDrawer.classList.contains('open')) {
+            this._setSettingsStatus('');
+            this._hydrateOwnerSettings();
+          }
         });
       }
       if (closeSettings && settingsDrawer) {
@@ -161,36 +499,183 @@
           if (global.AudioPlayer) global.AudioPlayer.setVolume(clamped);
         });
       }
+      if (bgBlurSlider) {
+        bgBlurSlider.addEventListener('input', () => {
+          const px = Math.max(0, Math.min(40, Number(bgBlurSlider.value) || 0));
+          document.documentElement.style.setProperty('--bg-blur', `${px}px`);
+        });
+      }
+      const outfitSel = document.getElementById('cfg-outfit');
+      if (outfitSel) {
+        outfitSel.addEventListener('change', () => {
+          if (global.AvatarEngine && typeof global.AvatarEngine.setOutfit === 'function') {
+            global.AvatarEngine.setOutfit(outfitSel.value);
+          }
+        });
+      }
 
       if (saveSettingsBtn) {
         saveSettingsBtn.addEventListener('click', async () => {
-          const urlInput = document.getElementById('cfg-backend-url');
-          const proSelect = document.getElementById('cfg-proactive');
-          if (urlInput && urlInput.value.trim()) {
-            BACKEND_URL = urlInput.value.trim().replace(/\/+$/, '');
-            WS_URL = BACKEND_URL.replace(/^http/, 'ws') + '/ws/v1/dialog';
-            this._reconnectWs();
+          try {
+            await this._saveSettingsToBackend(true);
+          } catch (err) {
+            this._setSettingsStatus(`Could not save backend settings (${err.message || err})`, true);
           }
-          if (AUTH_TOKEN && proSelect) {
-            try {
-              await fetch(`${BACKEND_URL}/api/v1/settings`, {
-                method: 'PUT',
-                headers: {
-                  'Content-Type': 'application/json',
-                  Authorization: `Bearer ${AUTH_TOKEN}`,
-                },
-                body: JSON.stringify({ proactive_frequency: proSelect.value }),
-              });
-            } catch (_err) {
-              // ignore network errors in offline mode
+        });
+      }
+
+      const testChatBtn = document.getElementById('test-chat-btn');
+      if (testChatBtn) {
+        testChatBtn.addEventListener('click', async () => {
+          try {
+            const saved = await this._saveSettingsToBackend(false);
+            if (!saved) return;
+            this._setSettingsStatus('Testing chat API...');
+            const t0 = performance.now();
+            const resp = await fetch(`${BACKEND_URL}/api/v1/chat/turn`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${AUTH_TOKEN}`,
+              },
+              body: JSON.stringify({ text: "Say a quick hi like you actually mean it.", session_id: 'settings-test' }),
+            });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const data = await resp.json();
+            const ms = Math.round(performance.now() - t0);
+            if (global.AvatarEngine && data.emotion) global.AvatarEngine.setEmotion(data.emotion);
+            this.setSubtitle(data.reply || 'OK');
+            this._setSettingsStatus(`Chat OK (${ms}ms): ${(data.reply || '').slice(0, 72)}`);
+          } catch (err) {
+            this._setSettingsStatus(`Chat test failed (${err.message || err})`, true);
+          }
+        });
+      }
+
+      const testVoiceBtn = document.getElementById('test-voice-btn');
+      if (testVoiceBtn) {
+        testVoiceBtn.addEventListener('click', async () => {
+          try {
+            const saved = await this._saveSettingsToBackend(false);
+            if (!saved) return;
+            this._setSettingsStatus('Synthesizing test voice...');
+            const resp = await fetch(`${BACKEND_URL}/api/v1/settings/test_voice`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${AUTH_TOKEN}`,
+              },
+              body: JSON.stringify({
+                text: "Oh really now? Don't stare at me like that unless you want trouble.",
+                emotion: 'playful',
+              }),
+            });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const data = await resp.json();
+            this.setSubtitle(data.text || '');
+            if (global.AudioPlayer && data.audio_b64) {
+              global.AudioPlayer.enqueue(data.audio_b64, { emotion: 'playful', pauseAfterMs: 120 });
+            }
+            this._setSettingsStatus(`Voice OK (${data.provider || 'tts'} / ${data.format || 'wav'})`);
+          } catch (err) {
+            this._setSettingsStatus(`Voice test failed (${err.message || err})`, true);
+          }
+        });
+      }
+
+      const kittyLoginBtn = document.getElementById('kitty-login-btn');
+      const kittyLogoutBtn = document.getElementById('kitty-logout-btn');
+      if (kittyLoginBtn) {
+        kittyLoginBtn.addEventListener('click', async () => {
+          const kStatus = document.getElementById('kitty-auth-status');
+          if (!AUTH_TOKEN || this._role !== 'owner') {
+            this._setSettingsStatus('Click Owner (top-right) to unlock before connecting KITTY AI.', true);
+            if (authModal) authModal.classList.add('open');
+            return;
+          }
+          const kUrlEl = document.getElementById('cfg-kitty-url');
+          const kUrl = (kUrlEl && kUrlEl.value.trim()) || 'https://kitty-ai-v2.kitty-ai.workers.dev';
+          try {
+            if (kStatus) kStatus.textContent = 'Opening KITTY AI Google sign-in in your browser...';
+            const startResp = await fetch(`${BACKEND_URL}/api/v1/kitty/login/start`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${AUTH_TOKEN}`,
+              },
+              body: JSON.stringify({ kitty_ai_url: kUrl, open_browser: true }),
+            });
+            if (!startResp.ok) throw new Error(`HTTP ${startResp.status}`);
+            const started = await startResp.json();
+            if (kStatus) {
+              kStatus.textContent = `Complete Google sign-in in browser... (waiting)`;
+              kStatus.style.color = '#f5c26b';
+            }
+            const loginId = started.login_id;
+            const deadline = Date.now() + 300000;
+            const pollLoop = async () => {
+              if (Date.now() > deadline) {
+                if (kStatus) kStatus.textContent = 'KITTY AI sign-in timed out; click Connect again.';
+                return;
+              }
+              try {
+                const pResp = await fetch(`${BACKEND_URL}/api/v1/kitty/login/poll`, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${AUTH_TOKEN}`,
+                  },
+                  body: JSON.stringify({ login_id: loginId }),
+                });
+                const pData = await pResp.json();
+                if (pResp.ok && pData.connected) {
+                  const provSel = document.getElementById('cfg-llm-provider');
+                  if (provSel) provSel.value = 'kitty_ai';
+                  await this._saveSettingsToBackend(false);
+                  await this._refreshKittyStatus();
+                  this._setSettingsStatus(`KITTY AI connected (${pData.email || 'ready'}) and selected for chat!`);
+                  return;
+                }
+                if (pResp.status === 200 || pResp.status === 202) {
+                  setTimeout(pollLoop, 2000);
+                  return;
+                }
+                throw new Error(pData.detail || `HTTP ${pResp.status}`);
+              } catch (err) {
+                if (kStatus) {
+                  kStatus.textContent = `KITTY AI sign-in stopped: ${err.message || err}`;
+                  kStatus.style.color = '#ff7b8f';
+                }
+              }
+            };
+            setTimeout(pollLoop, 2500);
+          } catch (err) {
+            if (kStatus) {
+              kStatus.textContent = `KITTY AI connect failed (${err.message || err})`;
+              kStatus.style.color = '#ff7b8f';
             }
           }
-          if (settingsDrawer) settingsDrawer.classList.remove('open');
+        });
+      }
+      if (kittyLogoutBtn) {
+        kittyLogoutBtn.addEventListener('click', async () => {
+          if (!AUTH_TOKEN || this._role !== 'owner') return;
+          try {
+            await fetch(`${BACKEND_URL}/api/v1/kitty/logout`, {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${AUTH_TOKEN}` },
+            });
+            await this._refreshKittyStatus();
+          } catch (_err) {}
         });
       }
 
       if (ownerBtn && authModal) {
-        ownerBtn.addEventListener('click', () => authModal.classList.add('open'));
+        ownerBtn.addEventListener('click', () => {
+          const errEl = document.getElementById('auth-error');
+          if (errEl) errEl.style.display = 'none';
+          authModal.classList.add('open');
+        });
       }
       if (authCancel && authModal) {
         authCancel.addEventListener('click', () => authModal.classList.remove('open'));
@@ -198,22 +683,56 @@
       if (authSubmit) {
         authSubmit.addEventListener('click', async () => {
           const passEl = document.getElementById('auth-passcode');
+          const errEl = document.getElementById('auth-error');
+          const hintEl = document.getElementById('auth-hint');
           if (!passEl) return;
+          const secret = passEl.value;
           try {
-            const resp = await fetch(`${BACKEND_URL}/api/v1/auth/login`, {
+            let resp = await fetch(`${BACKEND_URL}/api/v1/auth/login`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ role: 'owner', secret: passEl.value }),
+              body: JSON.stringify({ role: 'owner', secret }),
             });
-            if (!resp.ok) throw new Error('Unauthorized');
+            // On fresh install where owner is not configured yet, initialize owner passcode automatically
+            if (resp.status === 401) {
+              const errData = await resp.json().catch(() => ({}));
+              const detail = String(errData.detail || '').toLowerCase();
+              if (detail.includes('not configured')) {
+                const setupResp = await fetch(`${BACKEND_URL}/api/v1/auth/setup`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ owner_passcode: secret }),
+                });
+                if (!setupResp.ok) {
+                  const sErr = await setupResp.json().catch(() => ({}));
+                  throw new Error(sErr.detail || 'Passcode setup failed (min 6 chars)');
+                }
+                resp = await fetch(`${BACKEND_URL}/api/v1/auth/login`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ role: 'owner', secret }),
+                });
+              }
+            }
+            if (!resp.ok) throw new Error('Invalid passcode');
             const data = await resp.json();
             AUTH_TOKEN = data.token;
             this._role = data.role;
+            passEl.value = '';
+            if (errEl) errEl.style.display = 'none';
+            if (hintEl) hintEl.style.display = 'none';
+            if (ownerBtn) {
+              ownerBtn.textContent = 'Owner ✓';
+              ownerBtn.classList.add('active');
+            }
             if (authModal) authModal.classList.remove('open');
             this._reconnectWs();
-          } catch (_err) {
-            const errEl = document.getElementById('auth-error');
-            if (errEl) errEl.style.display = 'block';
+            this._hydrateOwnerSettings();
+          } catch (err) {
+            if (errEl) {
+              errEl.textContent = err.message || 'Invalid passcode';
+              errEl.style.display = 'block';
+            }
           }
         });
       }
@@ -228,11 +747,40 @@
       BACKEND_URL = nextBackend;
       WS_URL = nextWs;
       AUTH_TOKEN = nextTok;
+      if (nextCfg.backendUrl || nextCfg.wsUrl || nextCfg.token) {
+        this._hasBackendCfg = true;
+      }
       const urlInput = document.getElementById('cfg-backend-url');
       if (urlInput) urlInput.value = BACKEND_URL;
       if (reconnect && changed && this._ws) {
         this._reconnectWs();
       }
+    },
+
+    async _ensureToken() {
+      if (AUTH_TOKEN) return AUTH_TOKEN;
+      try {
+        const ac = global.AbortController ? new global.AbortController() : null;
+        const timer = ac ? setTimeout(() => ac.abort(), 700) : null;
+        const resp = await fetch(`${BACKEND_URL}/api/v1/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: 'visitor' }),
+          signal: ac ? ac.signal : undefined,
+        });
+        if (timer) clearTimeout(timer);
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data && data.token) {
+            AUTH_TOKEN = data.token;
+            this._role = data.role || 'visitor';
+            return AUTH_TOKEN;
+          }
+        }
+      } catch (_err) {
+        // server unreachable or timeout
+      }
+      return null;
     },
 
     async _startMicCapture() {
@@ -362,17 +910,19 @@
       }
     },
 
-    _reconnectWs() {
+    _reconnectWs(explicit = true) {
+      if (explicit) this._hasBackendCfg = true;
       if (this._ws) {
         try { this._ws.close(); } catch (_e) {}
       }
       this._connectWsWithBackoff(500);
     },
 
-    _connectWsWithBackoff(delayMs) {
+    async _connectWsWithBackoff(delayMs) {
       const dot = document.getElementById('status-dot');
       const label = document.getElementById('conn-label');
-      const url = AUTH_TOKEN ? `${WS_URL}?token=${encodeURIComponent(AUTH_TOKEN)}` : WS_URL;
+      const tok = this._hasBackendCfg ? await this._ensureToken() : AUTH_TOKEN;
+      const url = tok ? `${WS_URL}?token=${encodeURIComponent(tok)}` : WS_URL;
 
       let socket;
       try {
@@ -395,7 +945,7 @@
         if (global.AvatarEngine) global.AvatarEngine.setState('idle');
         this._sendWs({
           type: 'hello',
-          client_version: '0.1.0',
+          client_version: '1.0.0',
           capabilities: { audio: true, camera_consent: false, esp32: false },
         });
       };
@@ -407,8 +957,11 @@
         } catch (_err) {}
       };
 
-      socket.onclose = () => {
+      socket.onclose = (ev) => {
         this._wsReady = false;
+        if (ev && ev.code === 4401) {
+          AUTH_TOKEN = null;
+        }
         if (dot) dot.className = 'status-dot offline';
         if (label) label.textContent = 'Offline';
         setTimeout(() => this._connectWsWithBackoff(Math.min(15000, delayMs * 2)), delayMs);

@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="100%" height="320" role="img" aria-label="LISA V1.0 Flagship Banner">
+  <defs>
+    <radialGradient id="bgGrad" cx="50%" cy="42%" r="72%">
+      <stop offset="0%" stop-color="#3a0b1d"/>
+      <stop offset="55%" stop-color="#14070e"/>
+      <stop offset="100%" stop-color="#08060a"/>
+    </radialGradient>
+    <linearGradient id="crimsonGold" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#a61e3f"/>
+      <stop offset="50%" stop-color="#e35d7f"/>
+      <stop offset="100%" stop-color="#f2c499"/>
+    </linearGradient>
+    <linearGradient id="beamGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#a61e3f" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#f2c499" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#a61e3f" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="4" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="320" rx="22" fill="url(#bgGrad)" stroke="#6b1028" stroke-width="2"/>
+
+  <!-- Subtle animated grid accent -->
+  <g opacity="0.16" stroke="#c1264b" stroke-width="1">
+    <line x1="0" y1="70" x2="1200" y2="70"/>
+    <line x1="0" y1="250" x2="1200" y2="250"/>
+    <line x1="220" y1="0" x2="220" y2="320"/>
+    <line x1="980" y1="0" x2="980" y2="320"/>
+  </g>
+
+  <!-- Floating crimson embers -->
+  <circle cx="160" cy="240" r="3" fill="#e8587b" opacity="0.7">
+    <animate attributeName="cy" values="260;60;260" dur="7s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.1;0.8;0.1" dur="7s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="1040" cy="220" r="3.5" fill="#f2c499" opacity="0.7">
+    <animate attributeName="cy" values="250;55;250" dur="6s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.15;0.9;0.15" dur="6s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="910" cy="90" r="2.5" fill="#e35d7f" opacity="0.6">
+    <animate attributeName="cy" values="80;240;80" dur="8.5s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Orbiting Emblem Crest (KITTY AI cat-ears + LISA crescent shield) -->
+  <g transform="translate(150, 160)" filter="url(#glow)">
+    <circle cx="0" cy="0" r="82" fill="none" stroke="url(#crimsonGold)" stroke-width="1.5" stroke-dasharray="10 8">
+      <animateTransform attributeName="transform" type="rotate" from="0 0 0" to="360 0 0" dur="18s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="0" cy="0" r="66" fill="#0d060b" stroke="#c1264b" stroke-width="2"/>
+    <!-- Feline ears silhouette -->
+    <path d="M -46 -18 L -52 -56 L -14 -40 L 14 -40 L 52 -56 L 46 -18 C 46 28 18 54 0 60 C -18 54 -46 28 -46 -18 Z" fill="#170810" stroke="#e35d7f" stroke-width="2.4"/>
+    <!-- Ruby crescent -->
+    <path d="M 10 -34 A 34 34 0 1 0 10 34 A 24 24 0 1 1 10 -34 Z" fill="url(#crimsonGold)">
+      <animate attributeName="opacity" values="0.88;1;0.88" dur="2.8s" repeatCount="indefinite"/>
+    </path>
+    <!-- Inner lotus spark -->
+    <path d="M 12 -14 L 22 0 L 12 14 L 2 0 Z" fill="#f2c499"/>
+  </g>
+
+  <!-- Title & Animated Tagline -->
+  <text x="275" y="106" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" letter-spacing="4" fill="#f2c499">
+    KITTY CORP · KITTY LABS · REF: KC-NOT-2026-003
+  </text>
+  <text x="272" y="168" font-family="Segoe UI, Arial, sans-serif" font-size="56" font-weight="900" fill="#ffffff">
+    LISA <tspan fill="url(#crimsonGold)">V1.0</tspan>
+  </text>
+  <text x="275" y="206" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" fill="#e2c8d0">
+    Unified KITTY AI Architecture · 2.5D Neural Stage · Independent Companion Foundation
+  </text>
+
+  <!-- Live scanning light bar -->
+  <rect x="275" y="228" width="660" height="4" rx="2" fill="#2d0e1a"/>
+  <rect x="275" y="228" width="210" height="4" rx="2" fill="url(#beamGrad)">
+    <animate attributeName="x" values="275;725;275" dur="4.2s" repeatCount="indefinite"/>
+  </rect>
+
+  <!-- Mini animated platform pill badges inside hero -->
+  <g transform="translate(275, 250)">
+    <rect x="0" y="0" width="132" height="30" rx="15" fill="#220b15" stroke="#a61e3f" stroke-width="1.2"/>
+    <text x="66" y="19" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#f8e6ec">Windows .exe</text>
+
+    <rect x="144" y="0" width="128" height="30" rx="15" fill="#220b15" stroke="#a61e3f" stroke-width="1.2"/>
+    <text x="208" y="19" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#f8e6ec">Android .apk</text>
+
+    <rect x="284" y="0" width="124" height="30" rx="15" fill="#220b15" stroke="#a61e3f" stroke-width="1.2"/>
+    <text x="346" y="19" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#f8e6ec">macOS .app</text>
+
+    <rect x="420" y="0" width="166" height="30" rx="15" fill="#220b15" stroke="#f2c499" stroke-width="1.2"/>
+    <text x="503" y="19" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#f2c499">Cloudflare Edge</text>
+  </g>
+</svg>

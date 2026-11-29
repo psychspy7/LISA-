@@ -1,0 +1,16 @@
+name = "lisa-v1-kitty-gateway"
+main = "worker.js"
+compatibility_date = "2026-04-01"
+
+[ai]
+binding = "AI"
+
+[vars]
+APP_NAME = "LISA V1.0 — KITTY AI Gateway"
+DEFAULT_CF_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8"
+
+# Optional Cloudflare secrets (configure via `wrangler secret put <NAME>`):
+# - GROQ_API_KEY
+# - OPENROUTER_API_KEY
+# - GEMINI_API_KEY
+# - GATEWAY_BEARER_TOKEN (recommended for private cloud instances)

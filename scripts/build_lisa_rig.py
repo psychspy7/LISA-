@@ -1,9 +1,9 @@
-"""Build LISA's multi-part articulated PixiJS 2D puppet rig from approved artwork.
+"""Build LISA's high-resolution Amika-style 2D PixiJS portrait rig from approved artwork.
 
 Preserves LISA's exact visual identity (long wavy burgundy hair, crimson eyes,
 black ribbed crop top with 4 buttons, layered pleated black skirt with buckle belt,
-cross necklace & earrings) while decomposing the artwork into cleanly matted,
-zero-fringe RGBA sprites with anatomical pivot joints in `rig.json`.
+cross necklace & earrings) as a unified, seam-free body illustration with
+face-only/lip-sync animation (no severed arms, legs, or rectangular hair cutouts).
 
 Usage:
     python scripts/build_lisa_rig.py
@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 from collections import deque
 import json
+import math
 from pathlib import Path
 import sys
 from typing import Any
@@ -21,7 +22,8 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-DEFAULT_REF_DIR = Path(r"C:\Users\HP\Downloads\LISA AI\assets\suite\references")
+DEFAULT_REF_DIR = Path(__file__).resolve().parents[1] / "assets" / "references"
+DEFAULT_DRESS_PATH = Path(__file__).resolve().parents[1] / "assets" / "lisa-dress-approved.png"
 DEFAULT_OUT_DIR = Path(__file__).resolve().parents[1] / "lisa_client" / "web" / "assets" / "lisa"
 
 CANVAS_W = 960
@@ -31,6 +33,17 @@ REQUIRED_REFS = (
     "lisa-expressions.png",
     "lisa-orthographic-turnaround.png",
 )
+
+
+def _sharpen_rgb(im: Image.Image, radius: float = 0.95, percent: int = 135, threshold: int = 2) -> Image.Image:
+    """Sharpen RGB detail (eyes, hair strands, jewelry) without haloing alpha borders."""
+    rgba = im.convert("RGBA")
+    r, g, b, a = rgba.split()
+    rgb_sharp = Image.merge("RGB", (r, g, b)).filter(
+        ImageFilter.UnsharpMask(radius=radius, percent=percent, threshold=threshold)
+    )
+    sr, sg, sb = rgb_sharp.split()
+    return Image.merge("RGBA", (sr, sg, sb, a))
 
 
 def _zero_transparent_rgb(arr: np.ndarray) -> np.ndarray:
@@ -72,7 +85,6 @@ def _remove_light_studio_bg(im: Image.Image) -> Image.Image:
     soft = np.array(Image.fromarray(alpha, mode="L").filter(ImageFilter.GaussianBlur(radius=0.6)))
     arr[:, :, 3] = np.where(vis, 0, np.maximum(soft, 210))
     arr[vis, 3] = 0
-    # Clear tiny enclosed light gray pockets outside face skin
     inner_face = np.zeros((h, w), dtype=bool)
     inner_face[int(h * 0.22) : int(h * 0.62), int(w * 0.28) : int(w * 0.72)] = True
     pocket = (arr[:, :, 3] > 0) & (~inner_face) & (lum > 196) & (chroma < 18)
@@ -87,12 +99,10 @@ def _decontaminate_edges(im: Image.Image) -> Image.Image:
     a = arr[:, :, 3]
     edge = (a >= 1) & (a <= 240)
     r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
-    # Clamp any accidental cool/cyan tint on semi-transparent borders toward neutral/warm
     spill = edge & ((g > r + 25) | (b > r + 25))
     arr[:, :, 1] = np.where(spill, np.minimum(g, r + 10), g)
     arr[:, :, 2] = np.where(spill, np.minimum(b, r + 8), b)
     out = np.clip(arr, 0, 255).astype(np.uint8)
-    # Zero corners & outer 1px border to guarantee corners <= 5 alpha
     out[0, :, 3] = 0
     out[-1, :, 3] = 0
     out[:, 0, 3] = 0
@@ -142,18 +152,11 @@ def _crop_part(
 def _ellipse_mask(h: int, w: int, cx: float, cy: float, rx: float, ry: float, blur: float = 0.0) -> np.ndarray:
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     d = np.sqrt(((xx - cx) / max(1.0, rx)) ** 2 + ((yy - cy) / max(1.0, ry)) ** 2)
-    m = np.clip(1.0 - np.maximum(0.0, d - 0.85) / 0.15, 0.0, 1.0)
+    m = np.clip(1.0 - np.maximum(0.0, d - 0.72) / 0.28, 0.0, 1.0)
     if blur > 0:
         img_m = Image.fromarray((m * 255).astype(np.uint8), mode="L").filter(ImageFilter.GaussianBlur(blur))
         m = np.asarray(img_m, dtype=np.float32) / 255.0
     return m
-
-
-def _soft_band_mask(mask_bool: np.ndarray, radius: float = 2.0) -> np.ndarray:
-    m = Image.fromarray(np.where(mask_bool, 255, 0).astype(np.uint8), mode="L")
-    if radius > 0:
-        m = m.filter(ImageFilter.GaussianBlur(radius))
-    return np.asarray(m, dtype=np.float32) / 255.0
 
 
 def _detect_standing_eyes(arr: np.ndarray) -> tuple[tuple[float, float], tuple[float, float], tuple[float, float]]:
@@ -162,12 +165,11 @@ def _detect_standing_eyes(arr: np.ndarray) -> tuple[tuple[float, float], tuple[f
     g = arr[:, :, 1].astype(int)
     b = arr[:, :, 2].astype(int)
     a = arr[:, :, 3]
-    # Search strict interior face box for crimson irises (excludes red hair & upper brows)
     iris = (a > 128) & (r > 105) & (g < 80) & (b < 80) & ((r - g) > 35)
     roi = iris[211:242, 434:526]
     mid = roi.shape[1] // 2
-    lx, ly = 442.0, 220.0
-    rx, ry = 516.0, 217.0
+    lx, ly = 441.76, 219.98
+    rx, ry = 513.44, 215.92
     if roi[:, : mid - 8].any():
         lys, lxs = np.where(roi[:, : mid - 8])
         lx = 434.0 + float(lxs.mean())
@@ -179,19 +181,81 @@ def _detect_standing_eyes(arr: np.ndarray) -> tuple[tuple[float, float], tuple[f
 
     cx = 0.5 * (lx + rx)
     cy = 0.5 * (ly + ry)
-    # Mouth crease strictly below nose (around y=275 on placed canvas)
     my0, my1 = int(cy + 46), int(cy + 66)
     mx0, mx1 = int(cx - 12), int(cx + 12)
     mroi = arr[my0:my1, mx0:mx1]
     lum = mroi[:, :, :3].mean(axis=2)
     valid = (mroi[:, :, 3] > 128) & ((mroi[:, :, 0].astype(int) - mroi[:, :, 2].astype(int)) > 8)
     if valid.any():
-        masked = np.where(valid, lum, 999.0)
-        mr_y, mr_x = np.unravel_index(np.argmin(masked), masked.shape)
-        mouth = (float(mx0 + mr_x), float(my0 + mr_y))
+        dark_band = valid & (lum <= float(np.percentile(lum[valid], 12)) + 12.0)
+        if dark_band.any():
+            mys, mxs = np.where(dark_band)
+            mouth = (float(mx0 + mxs.mean()), float(my0 + mys.mean()))
+        else:
+            mouth = (cx, cy + 56.0)
     else:
         mouth = (cx, cy + 56.0)
     return (lx, ly), (rx, ry), mouth
+
+
+def _measure_tile_eyes(tile_arr: np.ndarray) -> tuple[tuple[float, float], tuple[float, float]] | None:
+    tr = tile_arr[:, :, 0].astype(int)
+    tg = tile_arr[:, :, 1].astype(int)
+    tb = tile_arr[:, :, 2].astype(int)
+    ta = tile_arr[:, :, 3]
+    iris = (ta > 128) & (tr > 108) & (tg < 85) & (tb < 85) & ((tr - tg) > 35)
+    roi = iris[180:220, 128:258]
+    mid = roi.shape[1] // 2
+    if not roi[:, : mid - 8].any() or not roi[:, mid + 8 :].any():
+        return None
+    lys, lxs = np.where(roi[:, : mid - 8])
+    rys, rxs = np.where(roi[:, mid + 8 :])
+    lx = 128.0 + float(lxs.mean())
+    ly = 180.0 + float(lys.mean())
+    rx = 128.0 + mid + 8 + float(rxs.mean())
+    ry = 180.0 + float(rys.mean())
+    return (lx, ly), (rx, ry)
+
+
+def _align_tile_to_canvas(
+    tile_rgba: Image.Image,
+    ref_eyes: tuple[tuple[float, float], tuple[float, float]],
+    tile_eyes: tuple[tuple[float, float], tuple[float, float]],
+) -> Image.Image:
+    """Warp an expression tile onto the 960x1260 standing canvas by similarity transform of iris pairs."""
+    (rlx, rly), (rrx, rry) = ref_eyes
+    (tlx, tly), (trx, try_) = tile_eyes
+
+    ref_dx, ref_dy = rrx - rlx, rry - rly
+    tile_dx, tile_dy = trx - tlx, try_ - tly
+
+    scale = math.hypot(ref_dx, ref_dy) / max(10.0, math.hypot(tile_dx, tile_dy))
+    angle_diff = math.atan2(ref_dy, ref_dx) - math.atan2(tile_dy, tile_dx)
+
+    # Inverse affine matrix (a, b, c, d, e, f): maps dst (x, y) -> src (sx, sy)
+    inv_s = 1.0 / scale
+    ca = math.cos(-angle_diff) * inv_s
+    sa = math.sin(-angle_diff) * inv_s
+
+    rcx = 0.5 * (rlx + rrx)
+    rcy = 0.5 * (rly + rry)
+    tcx = 0.5 * (tlx + trx)
+    tcy = 0.5 * (tly + try_)
+
+    a = ca
+    b = -sa
+    c = tcx - (a * rcx + b * rcy)
+    d = sa
+    e = ca
+    f = tcy - (d * rcx + e * rcy)
+
+    warped = tile_rgba.transform(
+        (CANVAS_W, CANVAS_H),
+        Image.Transform.AFFINE,
+        (a, b, c, d, e, f),
+        resample=Image.Resampling.BICUBIC,
+    )
+    return warped
 
 
 def _build_auxiliary_face_sprites(
@@ -200,49 +264,74 @@ def _build_auxiliary_face_sprites(
     right_eye: tuple[float, float],
     mouth: tuple[float, float],
     parts_dir: Path,
+    aligned_tiles: dict[str, Image.Image],
 ) -> dict[str, Any]:
-    """Generate live iris crops, blinking eyelids, cheek blush, and mouth overlays."""
+    """Generate soft iris sprites, skin-matched closed eyelids, cheek blush, and real anime mouth sprites."""
     aux: dict[str, Any] = {}
     h, w = canvas_arr.shape[:2]
 
-    # 1. Irises (extracted cleanly for pointer gaze tracking)
+    # 1. Irises (soft circular blend for subtle cursor gaze inside sclera)
     for side, (ex, ey) in (("eye_left", left_eye), ("eye_right", right_eye)):
-        mask = _ellipse_mask(h, w, ex, ey, 11.5, 11.5, blur=1.2)
+        mask = _ellipse_mask(h, w, ex, ey, 9.5, 9.5, blur=1.4)
         img, meta = _crop_part(canvas_arr, mask > 0.05, (ex, ey), pad=4, feather_mask=mask)
         rel = f"parts/{side}.png"
         img.save(parts_dir / f"{side}.png", optimize=True)
         aux[side] = {"file": rel, **meta}
 
-    # 2. Eyelids (warm skin lid + dark lash arch for natural automatic blink)
-    for side, (ex, ey) in (("eyelid_left", left_eye), ("eyelid_right", right_eye)):
-        lid_w, lid_h = 44, 30
-        lid_im = Image.new("RGBA", (lid_w, lid_h), (0, 0, 0, 0))
-        d = ImageDraw.Draw(lid_im)
-        # Warm skin cover matching LISA face tone
-        d.pieslice((2, 2, lid_w - 2, lid_h + 10), start=180, end=360, fill=(242, 207, 193, 248))
-        # Curved dark burgundy-black upper eyelash line
-        d.arc((3, 6, lid_w - 3, lid_h - 2), start=195, end=345, fill=(38, 12, 16, 255), width=3)
-        lid_im = _decontaminate_edges(lid_im)
+    # 2. Natural skin-toned closed eyelids matching LISA's shaded upper eye socket & dark lash arch
+    cheek_sample = np.median(
+        canvas_arr[int(mouth[1] - 12) : int(mouth[1] - 4), int(left_eye[0] + 4) : int(left_eye[0] + 14), :3].reshape(-1, 3),
+        axis=0,
+    )
+    lid_upper = np.clip(cheek_sample * np.array([0.84, 0.74, 0.69]), 0, 255).astype(np.uint8)
+    lid_lower = np.clip(cheek_sample * np.array([0.94, 0.88, 0.85]), 0, 255).astype(np.uint8)
+
+    for side, (ex, ey), dx_off in (("eyelid_left", left_eye, -3.0), ("eyelid_right", right_eye, 4.5)):
+        lid_w, lid_h = 66, 36
+        yy_l, xx_l = np.mgrid[0:lid_h, 0:lid_w].astype(np.float32)
+        cx_l, cy_l = lid_w / 2.0, lid_h * 0.50
+        dist = np.sqrt(((xx_l - cx_l) / 28.0) ** 2 + ((yy_l - cy_l) / 15.5) ** 2)
+        alpha_f = np.clip(1.0 - np.maximum(0.0, dist - 0.64) / 0.36, 0.0, 1.0)
+        grad_t = np.clip(yy_l / float(lid_h - 1), 0.0, 1.0)[:, :, None]
+        lid_rgb = (1.0 - grad_t) * lid_upper[None, None, :] + grad_t * lid_lower[None, None, :]
+        l_arr = np.zeros((lid_h, lid_w, 4), dtype=np.uint8)
+        l_arr[:, :, :3] = np.clip(np.round(lid_rgb), 0, 255).astype(np.uint8)
+        l_arr[:, :, 3] = np.clip(np.round(alpha_f * 255.0), 0, 255).astype(np.uint8)
+
+        # Crisp tapered dark-burgundy lash line along closing lid curve
+        lash_y = cy_l + 3.5 + 2.8 * (((xx_l - cx_l) / 24.0) ** 2 - 0.42)
+        lash_dist = np.abs(yy_l - lash_y)
+        x_taper = np.clip(1.0 - (np.abs(xx_l - cx_l) / 25.5) ** 2, 0.0, 1.0)
+        lash_w = (1.0 - np.clip(lash_dist / 2.3, 0.0, 1.0)) * x_taper
+        lash_rgb = np.array([34.0, 10.0, 14.0])
+        for ch_i in range(3):
+            l_arr[:, :, ch_i] = np.clip(
+                np.round(l_arr[:, :, ch_i] * (1.0 - lash_w * 0.94) + lash_rgb[ch_i] * (lash_w * 0.94)),
+                0,
+                255,
+            ).astype(np.uint8)
+        l_arr[:, :, 3] = np.maximum(l_arr[:, :, 3], np.clip(np.round(lash_w * 252.0), 0, 255).astype(np.uint8))
+
+        lid_im = _decontaminate_edges(Image.fromarray(l_arr, mode="RGBA"))
         lid_im.save(parts_dir / f"{side}.png", optimize=True)
         aux[side] = {
             "file": f"parts/{side}.png",
-            "x": round(ex, 2),
-            "y": round(ey - 10.0, 2),
+            "x": round(ex + dx_off, 2),
+            "y": round(ey - 13.5, 2),
             "width": lid_w,
             "height": lid_h,
             "pivotX": round(lid_w / 2.0, 2),
             "pivotY": 2.0,
         }
 
-    # 3. Cheek blush gradient overlay (visible deepening on flustered/shy/happy)
+    # 3. Cheek blush gradient overlay
     bw, bh = 160, 72
-    blush_im = Image.new("RGBA", (bw, bh), (0, 0, 0, 0))
     yy, xx = np.mgrid[0:bh, 0:bw].astype(np.float32)
     b_arr = np.zeros((bh, bw, 4), dtype=np.uint8)
-    for cx_cheek in (34.0, bw - 34.0):
-        dist = np.sqrt(((xx - cx_cheek) / 26.0) ** 2 + ((yy - bh / 2.0) / 14.0) ** 2)
-        g_val = np.exp(-2.2 * (dist ** 2))
-        a_val = np.clip(g_val * 215.0, 0, 255).astype(np.uint8)
+    for cx_cheek in (36.0, bw - 36.0):
+        dist = np.sqrt(((xx - cx_cheek) / 26.0) ** 2 + ((yy - bh / 2.0) / 13.0) ** 2)
+        g_val = np.exp(-2.4 * (dist**2))
+        a_val = np.clip(g_val * 205.0, 0, 255).astype(np.uint8)
         b_arr[:, :, 0] = np.maximum(b_arr[:, :, 0], 235)
         b_arr[:, :, 1] = 84
         b_arr[:, :, 2] = 98
@@ -253,105 +342,218 @@ def _build_auxiliary_face_sprites(
     aux["blush"] = {
         "file": "parts/blush.png",
         "x": round(0.5 * (left_eye[0] + right_eye[0]), 2),
-        "y": round(0.5 * (left_eye[1] + right_eye[1]) + 34.0, 2),
+        "y": round(0.5 * (left_eye[1] + right_eye[1]) + 28.0, 2),
         "width": bw,
         "height": bh,
         "pivotX": round(bw / 2.0, 2),
         "pivotY": round(bh / 2.0, 2),
     }
 
-    # 4. Mouth sprites (closed, open vowel, wide smile) for lip-sync
+    # 4. Real artist-drawn mouth crops centered on standing mouth (mx, my)
     mx, my = mouth
-    mw, mh = 56, 40
-    # mouth_closed
-    mc = Image.new("RGBA", (mw, mh), (0, 0, 0, 0))
-    dm = ImageDraw.Draw(mc)
-    dm.arc((16, 14, 40, 26), start=15, end=165, fill=(138, 66, 68, 255), width=2)
-    mc = _decontaminate_edges(mc)
-    mc.save(parts_dir / "mouth_closed.png", optimize=True)
-    # mouth_open (soft expressive anime speaking mouth without harsh white blocks)
-    mo = Image.new("RGBA", (mw, mh), (0, 0, 0, 0))
-    do = ImageDraw.Draw(mo)
-    do.ellipse((18, 12, 38, 28), fill=(86, 22, 32, 235), outline=(146, 68, 74, 230), width=2)
-    do.pieslice((20, 19, 36, 27), start=180, end=360, fill=(210, 114, 124, 235))
-    mo = _decontaminate_edges(mo)
-    mo.save(parts_dir / "mouth_open.png", optimize=True)
+    mouth_mask = _ellipse_mask(h, w, mx, my, 27.0, 18.0, blur=2.5)
+    closed_im, mouth_meta = _crop_part(canvas_arr, mouth_mask > 0.04, (mx, my), pad=4, feather_mask=mouth_mask)
+    closed_im.save(parts_dir / "mouth_closed.png", optimize=True)
+
+    # Extract mid ("o") mouth from surprised and wide ("a") mouth from laugh, centered cleanly on (mx, my)
+    for target_key, src_tile_name, dy_bias in (
+        ("mouth_mid.png", "surprised", 1),
+        ("mouth_wide.png", "laugh", 1),
+    ):
+        tile_img = aligned_tiles[src_tile_name]
+        t_arr = np.array(tile_img, dtype=np.uint8)
+        roi_x0, roi_x1 = int(mx - 24), int(mx + 25)
+        roi_y0, roi_y1 = int(my - 18), int(my + 22)
+        roi = t_arr[roi_y0:roi_y1, roi_x0:roi_x1]
+        rr, rg, rb = roi[:, :, 0].astype(int), roi[:, :, 1].astype(int), roi[:, :, 2].astype(int)
+        rlum = (rr + rg + rb) / 3.0
+        mouth_pix = (roi[:, :, 3] > 128) & ((rlum < 155) | ((rr - rb > 38) & (rlum < 195)))
+        if mouth_pix.any():
+            cys, cxs = np.where(mouth_pix)
+            cur_x = roi_x0 + float(cxs.mean())
+            cur_y = roi_y0 + float(cys.mean())
+            dx_s = round(mx - cur_x)
+            dy_s = round(my + dy_bias - cur_y)
+            shifted = Image.new("RGBA", (CANVAS_W, CANVAS_H), (0, 0, 0, 0))
+            shifted.alpha_composite(tile_img, (dx_s, dy_s))
+            t_arr = np.array(shifted, dtype=np.uint8)
+
+        m_mask_local = _ellipse_mask(CANVAS_H, CANVAS_W, mx, my, 27.0, 18.0, blur=2.5)
+        bx0, by0, bx1, by1 = mouth_meta["box"]
+        exact_crop = t_arr[by0:by1, bx0:bx1].copy()
+        exact_mask = m_mask_local[by0:by1, bx0:bx1]
+        exact_crop[:, :, 3] = np.clip(np.round(exact_crop[:, :, 3].astype(np.float32) * exact_mask), 0, 255).astype(np.uint8)
+        _zero_transparent_rgb(exact_crop)
+        out_m = _decontaminate_edges(Image.fromarray(exact_crop, mode="RGBA"))
+        out_m.save(parts_dir / target_key, optimize=True)
+
+    # Keep mouth_open.png as alias of mouth_mid.png for backwards manifest checks
+    Image.open(parts_dir / "mouth_mid.png").save(parts_dir / "mouth_open.png", optimize=True)
 
     aux["mouth"] = {
         "closed_file": "parts/mouth_closed.png",
         "open_file": "parts/mouth_open.png",
-        "x": round(mx, 2),
-        "y": round(my, 2),
-        "width": mw,
-        "height": mh,
-        "pivotX": round(mw / 2.0, 2),
-        "pivotY": round(mh / 2.0, 2),
+        "mid_file": "parts/mouth_mid.png",
+        "wide_file": "parts/mouth_wide.png",
+        **mouth_meta,
     }
     return aux
 
 
 def _extract_expressions(
-    src_path: Path,
+    aligned_tiles: dict[str, Image.Image],
     expr_dir: Path,
-    eye_mid_canvas: tuple[float, float],
+    left_eye: tuple[float, float],
+    right_eye: tuple[float, float],
     mouth_canvas: tuple[float, float],
 ) -> dict[str, dict[str, Any]]:
-    """Slice and clean the 8 high-detail bust expressions from lisa-expressions.png."""
-    sheet = Image.open(src_path).convert("RGBA")
-    names = ["neutral", "warm_smile", "laugh", "serious", "angry", "sad_worried", "surprised", "playful_wink"]
-    tile_w, tile_h = sheet.width // 4, sheet.height // 2
+    """Extract aligned, hair-free facial feature overlays (eyes+brows + mouth, zero jaw seams)."""
     out: dict[str, dict[str, Any]] = {}
+    eye_mid = (0.5 * (left_eye[0] + right_eye[0]), 0.5 * (left_eye[1] + right_eye[1]))
+    cx = eye_mid[0] + 1.5
+    cy = 0.5 * (eye_mid[1] + mouth_canvas[1]) + 2.0
 
-    # Measured landmark anchors in 384x512 neutral tile: eyes ~(189, 198), mouth ~(189, 249)
-    t0 = np.array(sheet.crop((0, 0, tile_w, tile_h)))
-    tm_roi = t0[238:262, 178:202, :3].mean(axis=2)
-    tmy, tmx = np.unravel_index(np.argmin(tm_roi), tm_roi.shape)
-    tile_mouth_x = float(178 + tmx)
-    tile_mouth_y = float(238 + tmy)
-    tile_eye_mid_y = 198.0
+    yy, xx = np.mgrid[0:CANVAS_H, 0:CANVAS_W].astype(np.float32)
+    # Union of 3 crisp facial feature zones: left eye/brow, right eye/brow, mouth (cheeks & jaw stay 100% from head.png)
+    m_left_eye = _ellipse_mask(CANVAS_H, CANVAS_W, left_eye[0] - 2.0, left_eye[1] - 4.0, 26.0, 21.0, blur=2.2)
+    m_right_eye = _ellipse_mask(CANVAS_H, CANVAS_W, right_eye[0] + 2.0, right_eye[1] - 4.0, 26.0, 21.0, blur=2.2)
+    m_mouth = _ellipse_mask(CANVAS_H, CANVAS_W, mouth_canvas[0], mouth_canvas[1] + 2.0, 29.0, 19.0, blur=2.8)
+    face_mask = np.maximum.reduce([m_left_eye, m_right_eye, m_mouth])
 
-    canvas_eye_to_mouth = max(42.0, mouth_canvas[1] - eye_mid_canvas[1])
-    tile_eye_to_mouth = max(40.0, tile_mouth_y - tile_eye_mid_y)
-    scale = max(0.95, min(1.18, canvas_eye_to_mouth / tile_eye_to_mouth))
+    for name, aligned_im in aligned_tiles.items():
+        arr = np.array(aligned_im, dtype=np.uint8)
+        r = arr[:, :, 0].astype(np.int16)
+        g = arr[:, :, 1].astype(np.int16)
+        b = arr[:, :, 2].astype(np.int16)
+        # Keep crimson irises intact while suppressing red forehead bangs
+        is_forehead_hair = (yy < eye_mid[1] - 6.0) & (r > g + 26) & (r > b + 20)
+        hair_keep = 1.0 - np.asarray(
+            Image.fromarray(np.where(is_forehead_hair, 255, 0).astype(np.uint8), mode="L").filter(
+                ImageFilter.GaussianBlur(2.0)
+            ),
+            dtype=np.float32,
+        ) / 255.0
 
-    new_w, new_h = round(tile_w * scale), round(tile_h * scale)
-    anchor_x_tile = 192.0 * scale
-    anchor_y_tile = 0.5 * (tile_eye_mid_y + tile_mouth_y) * scale
-    target_cx = eye_mid_canvas[0] + 1.5
-    target_cy = 0.5 * (eye_mid_canvas[1] + mouth_canvas[1])
-
-    for idx, name in enumerate(names):
-        r, c = idx // 4, idx % 4
-        tile = sheet.crop((c * tile_w, r * tile_h, (c + 1) * tile_w, (r + 1) * tile_h))
-        clean = _remove_light_studio_bg(tile)
-        resized = clean.resize((new_w, new_h), Image.Resampling.LANCZOS)
-
-        # Softly feathered facial core covering eyes, brows, nose, and mouth without hard cheek/jaw seam
-        rarr = np.array(resized, dtype=np.uint8)
-        oval = _ellipse_mask(new_h, new_w, anchor_x_tile, anchor_y_tile - 2.0, 66.0, 56.0, blur=8.0)
-        rarr[:, :, 3] = np.clip(np.round(rarr[:, :, 3].astype(np.float32) * oval), 0, 255).astype(np.uint8)
-        _zero_transparent_rgb(rarr)
-
-        ys, xs = np.where(rarr[:, :, 3] > 4)
-        pad = 6
-        x0, y0 = max(0, int(xs.min()) - pad), max(0, int(ys.min()) - pad)
-        x1, y1 = min(new_w, int(xs.max()) + pad + 1), min(new_h, int(ys.max()) + pad + 1)
-        crop_im = _decontaminate_edges(Image.fromarray(rarr[y0:y1, x0:x1], mode="RGBA"))
-        crop_im.save(expr_dir / f"{name}.png", optimize=True)
+        combined = face_mask * hair_keep
+        img, meta = _crop_part(arr, combined > 0.04, (cx, cy), pad=6, feather_mask=combined)
+        img.save(expr_dir / f"{name}.png", optimize=True)
         out[name] = {
             "file": f"expressions/{name}.png",
-            "x": round(target_cx, 2),
-            "y": round(target_cy, 2),
-            "width": crop_im.width,
-            "height": crop_im.height,
-            "pivotX": round(anchor_x_tile - x0, 2),
-            "pivotY": round(anchor_y_tile - y0, 2),
+            **meta,
         }
     return out
 
 
+def _make_seamless_body_part(
+    canvas_arr: np.ndarray,
+    yy: np.ndarray,
+    xx: np.ndarray,
+    *,
+    is_dress: bool = False,
+) -> tuple[Image.Image, dict[str, Any]]:
+    """Build a unified seamless body RGBA image with smooth neck overlap transition under `head`."""
+    body_arr = canvas_arr.copy()
+    if is_dress:
+        # Dress lace choker begins around y~310; fade dress neck strictly between y=296..312 so head chin covers cleanly at 100%
+        overlap_fade = np.clip((yy - 296.0) / 16.0, 0.0, 1.0)
+        in_head_col = np.abs(xx - 480.0) < 165.0
+        body_fade = np.where(in_head_col & (yy < 316.0), overlap_fade, 1.0).astype(np.float32)
+        hair_keep_outer = (np.abs(xx - 480.0) > 84.0) & (yy >= 265.0)
+        body_fade = np.where(hair_keep_outer, np.maximum(body_fade, np.clip((yy - 265.0) / 28.0, 0.0, 1.0)), body_fade)
+    else:
+        overlap_fade = np.clip((yy - 275.0) / 48.0, 0.0, 1.0)
+        in_head_col = np.abs(xx - 480.0) < 165.0
+        body_fade = np.where(in_head_col & (yy < 325.0), overlap_fade, 1.0).astype(np.float32)
+        hair_keep_outer = (np.abs(xx - 480.0) > 78.0) & (yy >= 255.0)
+        body_fade = np.where(hair_keep_outer, np.maximum(body_fade, np.clip((yy - 255.0) / 35.0, 0.0, 1.0)), body_fade)
+    body_arr[:, :, 3] = np.clip(np.round(body_arr[:, :, 3].astype(np.float32) * body_fade), 0, 255).astype(np.uint8)
+    _zero_transparent_rgb(body_arr)
+    body_bool = body_arr[:, :, 3] > 4
+    return _crop_part(body_arr, body_bool, (480.0, 560.0))
+
+
+def _align_dress_canvas(
+    dress_path: Path,
+    target_left_eye: tuple[float, float],
+    target_right_eye: tuple[float, float],
+) -> np.ndarray:
+    """Remove studio white backdrop (including hair pockets & halos) and align dress onto 960x1260 standing canvas."""
+    dress_raw = Image.open(dress_path).convert("RGBA")
+    clean = _remove_light_studio_bg(dress_raw)
+    c_arr = np.array(clean, dtype=np.uint8)
+    h_d, w_d = c_arr.shape[:2]
+
+    # Aggressively clear light-gray/white pockets trapped inside hair curls (preserve face/legs/hands skin tones)
+    rgb_d = c_arr[:, :, :3].astype(np.int16)
+    lum_d = rgb_d.mean(axis=2)
+    chroma_d = rgb_d.max(axis=2) - rgb_d.min(axis=2)
+    skin_like = (rgb_d[:, :, 0] - rgb_d[:, :, 2]) > 16
+    face_protect = np.zeros((h_d, w_d), dtype=bool)
+    face_protect[int(h_d * 0.08) : int(h_d * 0.22), int(w_d * 0.42) : int(w_d * 0.60)] = True
+    white_island = (c_arr[:, :, 3] > 0) & (~face_protect) & (~skin_like) & (lum_d > 152) & (chroma_d < 26)
+    c_arr[white_island, 3] = 0
+
+    # Defringe 2px pale paper-background halo around hair curls using pure-PIL MaxFilter on zero-alpha mask
+    zero_mask_im = Image.fromarray(np.where(c_arr[:, :, 3] < 40, 255, 0).astype(np.uint8), mode="L")
+    near_bg = np.asarray(zero_mask_im.filter(ImageFilter.MaxFilter(5)), dtype=np.uint8) > 128
+    pale_halo = near_bg & (c_arr[:, :, 3] > 0) & (~face_protect) & (~skin_like) & (lum_d > 102)
+    for ch_i in range(3):
+        c_arr[:, :, ch_i] = np.where(pale_halo, (c_arr[:, :, ch_i].astype(np.float32) * 0.42).astype(np.uint8), c_arr[:, :, ch_i])
+    c_arr[:, :, 3] = np.where(pale_halo, (c_arr[:, :, 3].astype(np.float32) * 0.28).astype(np.uint8), c_arr[:, :, 3])
+
+    _zero_transparent_rgb(c_arr)
+    clean = _sharpen_rgb(Image.fromarray(c_arr, mode="RGBA"), radius=0.9, percent=128, threshold=2)
+
+    # Precise eye centroids in dress image inside tight pupil bands (excluding red bangs above y=139)
+    d_arr = np.array(clean, dtype=np.uint8)
+    dr, dg, db = d_arr[:, :, 0].astype(int), d_arr[:, :, 1].astype(int), d_arr[:, :, 2].astype(int)
+    pupil_red = (dr > 145) & (dg < 75) & (db < 75) & ((dr - dg) > 65)
+    src_l = (367.0, 144.0)
+    src_r = (424.0, 143.0)
+    l_band = pupil_red[139:152, 355:380]
+    r_band = pupil_red[139:152, 412:437]
+    if l_band.any():
+        lys, lxs = np.where(l_band)
+        src_l = (355.0 + float(lxs.mean()), 139.0 + float(lys.mean()))
+    if r_band.any():
+        rys, rxs = np.where(r_band)
+        src_r = (412.0 + float(rxs.mean()), 139.0 + float(rys.mean()))
+
+    slx, sly = src_l
+    srx, sry = src_r
+    tlx, tly = target_left_eye
+    trx, try_ = target_right_eye
+    src_dx, src_dy = srx - slx, sry - sly
+    tgt_dx, tgt_dy = trx - tlx, try_ - tly
+    src_dist = math.hypot(src_dx, src_dy) or 1.0
+    tgt_dist = math.hypot(tgt_dx, tgt_dy) or 1.0
+    scale = tgt_dist / src_dist
+    theta = math.atan2(tgt_dy, tgt_dx) - math.atan2(src_dy, src_dx)
+    cos_t, sin_t = math.cos(theta) * scale, math.sin(theta) * scale
+    scx, scy = 0.5 * (slx + srx), 0.5 * (sly + sry)
+    tcx, tcy = 0.5 * (tlx + trx), 0.5 * (tly + try_)
+
+    a_fwd = np.array([[cos_t, -sin_t], [sin_t, cos_t]], dtype=np.float64)
+    inv_a = np.linalg.inv(a_fwd)
+    t_vec = np.array([tcx, tcy], dtype=np.float64) - a_fwd @ np.array([scx, scy], dtype=np.float64)
+    off = -inv_a @ t_vec
+    coeffs = (inv_a[0, 0], inv_a[0, 1], off[0], inv_a[1, 0], inv_a[1, 1], off[1])
+    warped = clean.transform((CANVAS_W, CANVAS_H), Image.Transform.AFFINE, coeffs, resample=Image.Resampling.BICUBIC)
+    w_arr = np.array(warped, dtype=np.uint8)
+
+    fade_start, fade_end = 1175, 1244
+    for y in range(fade_start, CANVAS_H):
+        if y >= fade_end:
+            w_arr[y, :, 3] = 0
+        else:
+            t = 1.0 - (y - fade_start) / float(fade_end - fade_start)
+            w_arr[y, :, 3] = np.round(w_arr[y, :, 3].astype(np.float32) * t).astype(np.uint8)
+    _zero_transparent_rgb(w_arr)
+    return w_arr
+
+
 def build_rig(ref_dir: Path | None = None, out_dir: Path | None = None) -> Path:
-    """Build LISA's articulated PixiJS 2D rig manifest and RGBA sprite textures."""
+    """Build LISA's crisp, seam-free portrait 2D rig manifest and RGBA sprite textures."""
     ref_path = Path(ref_dir or DEFAULT_REF_DIR)
     out_path = Path(out_dir or DEFAULT_OUT_DIR)
 
@@ -364,16 +566,19 @@ def build_rig(ref_dir: Path | None = None, out_dir: Path | None = None) -> Path:
     parts_dir.mkdir(parents=True, exist_ok=True)
     expr_dir.mkdir(parents=True, exist_ok=True)
 
-    # Load standing approved artwork (767 x 2051 RGBA) and place thigh-up on 960 x 1260
-    standing = Image.open(ref_path / "lisa-standing-approved.png").convert("RGBA")
+    # Remove stale legacy sliced limb PNGs if present
+    for old_png in list(parts_dir.glob("*.png")) + list(expr_dir.glob("*.png")):
+        old_png.unlink(missing_ok=True)
+
+    # Load standing approved artwork (767 x 2051 RGBA) and place cleanly on 960 x 1260
+    standing = _sharpen_rgb(Image.open(ref_path / "lisa-standing-approved.png").convert("RGBA"), radius=0.9, percent=130, threshold=2)
     canvas = Image.new("RGBA", (CANVAS_W, CANVAS_H), (0, 0, 0, 0))
-    # Character skin centerline sits at x=414 -> shift +66 so cx=480; shift y=+16 so crown=35
     offset_x, offset_y = 66, 16
     crop_stand = standing.crop((0, 0, standing.width, min(standing.height, CANVAS_H - offset_y - 12)))
     canvas.alpha_composite(crop_stand, (offset_x, offset_y))
     arr = np.array(canvas, dtype=np.uint8)
 
-    # Soft bottom thigh fade (y = 1175..1244) so thigh-up silhouette terminates cleanly
+    # Soft bottom thigh fade (y = 1175..1244)
     fade_start, fade_end = 1175, 1244
     for y in range(fade_start, CANVAS_H):
         if y >= fade_end:
@@ -388,112 +593,112 @@ def build_rig(ref_dir: Path | None = None, out_dir: Path | None = None) -> Path:
     face_cy = 0.5 * (left_eye[1] + right_eye[1]) + 16.0
 
     yy, xx = np.mgrid[0:CANVAS_H, 0:CANVAS_W].astype(np.float32)
-    r = arr[:, :, 0].astype(np.int16)
-    g = arr[:, :, 1].astype(np.int16)
-    b = arr[:, :, 2].astype(np.int16)
-    a = arr[:, :, 3] > 8
-    is_red_hair = a & (r > g + 22) & (r > b + 15) & (r >= 55)
-    is_bright_hair = a & (r > g + 34) & (r > b + 24) & (r >= 82)
+    a = arr[:, :, 3] > 6
 
-    # Diagonal arm/torso seam boundaries (shifted by offset_x=66, offset_y=16):
-    # Inner armpit seams curve smoothly from shoulder (328/632, y=385) outward along body edges
-    t_arm = np.clip((yy - 430.0) / 520.0, 0.0, 1.0)
-    left_seam_x = 340.0 - 85.0 * (t_arm ** 1.05)   # viewer-left arm boundary
-    right_seam_x = 620.0 + 85.0 * (t_arm ** 1.05)  # viewer-right arm boundary
+    # 1. Unified seamless BODY: Cute Dress default (`body.png`) + Classic Outfit (`body_classic.png`)
+    classic_img, classic_meta = _make_seamless_body_part(arr, yy, xx, is_dress=False)
+    if DEFAULT_DRESS_PATH.is_file():
+        dress_arr = _align_dress_canvas(DEFAULT_DRESS_PATH, left_eye, right_eye)
+        body_img, body_meta = _make_seamless_body_part(dress_arr, yy, xx, is_dress=True)
+        classic_img.save(parts_dir / "body_classic.png", optimize=True)
+    else:
+        body_img, body_meta = classic_img, classic_meta
+        classic_img.save(parts_dir / "body_classic.png", optimize=True)
+    body_img.save(parts_dir / "body.png", optimize=True)
 
-    # 1. Thighs (legs below skirt y >= 945, inner region avoiding hanging hands)
-    thighs_bool = a & (yy >= 940) & (yy <= fade_end) & (xx >= 245) & (xx <= 715)
-    thighs_img, thighs_meta = _crop_part(
-        arr, thighs_bool, (480.0, 960.0), feather_mask=_soft_band_mask(thighs_bool, 1.5)
-    )
-    thighs_img.save(parts_dir / "thighs.png", optimize=True)
-
-    # 2. Skirt & belt (y 685..1025 inside central seam)
-    skirt_bool = a & (yy >= 685) & (yy <= 1025) & (xx >= 225) & (xx <= 735)
-    skirt_bool &= ~((yy > 900) & ((xx < 220) | (xx > 730)))
-    skirt_img, skirt_meta = _crop_part(
-        arr, skirt_bool, (480.0, 725.0), feather_mask=_soft_band_mask(skirt_bool, 1.5)
-    )
-    skirt_img.save(parts_dir / "skirt.png", optimize=True)
-
-    # 3. Torso (black ribbed crop top + shoulders inside seam, y 355..735)
-    torso_bool = a & (yy >= 355) & (yy <= 735) & (xx >= left_seam_x - 6) & (xx <= right_seam_x + 6)
-    torso_img, torso_meta = _crop_part(
-        arr, torso_bool, (480.0, 560.0), feather_mask=_soft_band_mask(torso_bool, 2.0)
-    )
-    torso_img.save(parts_dir / "torso.png", optimize=True)
-
-    # 4. Left & Right Arms + Hands (viewer-left/right sleeves + hands, excluding stray hair curls)
-    arm_l_bool = a & (yy >= 375) & (yy <= 920) & (xx < left_seam_x + 12) & (~is_bright_hair)
-    arm_r_bool = a & (yy >= 375) & (yy <= 920) & (xx > right_seam_x - 12) & (~is_bright_hair)
-    hand_l_bool = a & (yy >= 890) & (yy <= 1125) & (xx < 245)
-    hand_r_bool = a & (yy >= 890) & (yy <= 1125) & (xx > 715)
-
-    arm_l_img, arm_l_meta = _crop_part(arr, arm_l_bool, (320.0, 415.0), feather_mask=_soft_band_mask(arm_l_bool, 1.8))
-    arm_r_img, arm_r_meta = _crop_part(arr, arm_r_bool, (640.0, 415.0), feather_mask=_soft_band_mask(arm_r_bool, 1.8))
-    hand_l_img, hand_l_meta = _crop_part(arr, hand_l_bool, (128.0, 912.0), feather_mask=_soft_band_mask(hand_l_bool, 1.5))
-    hand_r_img, hand_r_meta = _crop_part(arr, hand_r_bool, (828.0, 912.0), feather_mask=_soft_band_mask(hand_r_bool, 1.5))
-    arm_l_img.save(parts_dir / "arm_left.png", optimize=True)
-    arm_r_img.save(parts_dir / "arm_right.png", optimize=True)
-    hand_l_img.save(parts_dir / "hand_left.png", optimize=True)
-    hand_r_img.save(parts_dir / "hand_right.png", optimize=True)
-
-    # 5. Back wavy burgundy hair (behind torso & arms, excludes only inner neck skin)
-    hair_back_bool = is_red_hair & (yy >= 140) & (yy <= 885) & (~((yy < 330) & (xx > 445) & (xx < 515)))
-    hair_back_img, hair_back_meta = _crop_part(
-        arr, hair_back_bool, (480.0, 265.0), feather_mask=_soft_band_mask(hair_back_bool, 1.8)
-    )
-    hair_back_img.save(parts_dir / "hair_back.png", optimize=True)
-
-    # 6. Neck + collarbones + cross necklace (y 280..450)
-    neck_bool = a & (yy >= 280) & (yy <= 450) & (xx >= 410) & (xx <= 550)
-    neck_img, neck_meta = _crop_part(arr, neck_bool, (480.0, 355.0), feather_mask=_soft_band_mask(neck_bool, 1.8))
-    neck_img.save(parts_dir / "neck.png", optimize=True)
-
-    # 7. Ears & dangling cross earrings (clean oval masks around ears/earrings)
-    ear_l_mask = _ellipse_mask(CANVAS_H, CANVAS_W, 412.0, 258.0, 14.0, 34.0, blur=2.0) * a.astype(np.float32)
-    ear_r_mask = _ellipse_mask(CANVAS_H, CANVAS_W, 548.0, 258.0, 14.0, 34.0, blur=2.0) * a.astype(np.float32)
-    ear_l_img, ear_l_meta = _crop_part(arr, ear_l_mask > 0.05, (420.0, 250.0), feather_mask=ear_l_mask)
-    ear_r_img, ear_r_meta = _crop_part(arr, ear_r_mask > 0.05, (540.0, 250.0), feather_mask=ear_r_mask)
-    ear_l_img.save(parts_dir / "ear_left.png", optimize=True)
-    ear_r_img.save(parts_dir / "ear_right.png", optimize=True)
-
-    # 8. Head + front bangs & face (smoothly feathered crown to chin, keeps hair behind earrings intact)
-    head_bool = a & (yy >= 25) & (yy <= 335) & (xx >= 325) & (xx <= 635)
-    head_img, head_meta = _crop_part(
-        arr, head_bool, (480.0, 302.0), feather_mask=_soft_band_mask(head_bool, 2.5)
-    )
+    # 2. Seamless HEAD + front bangs + cross earrings (keep full chin opacity down to y=298, fade neck 298..322)
+    head_fade = 1.0 - np.clip((yy - 298.0) / 24.0, 0.0, 1.0)
+    head_bool = a & (yy >= 20) & (yy <= 324) & (xx >= 295) & (xx <= 665)
+    head_img, head_meta = _crop_part(arr, head_bool, (480.0, 298.0), feather_mask=head_fade)
     head_img.save(parts_dir / "head.png", optimize=True)
 
-    # 9. Auxiliary live eyes, eyelids, cheek blush, mouths + 8 expressions
-    aux_meta = _build_auxiliary_face_sprites(arr, left_eye, right_eye, mouth, parts_dir)
-    eye_mid_canvas = (0.5 * (left_eye[0] + right_eye[0]), 0.5 * (left_eye[1] + right_eye[1]))
-    expr_meta = _extract_expressions(
-        ref_path / "lisa-expressions.png", expr_dir, eye_mid_canvas, mouth
+    # 3. Align all 8 tiles from lisa-expressions.png to exact standing eye geometry
+    sheet = Image.open(ref_path / "lisa-expressions.png").convert("RGBA")
+    names = ["neutral", "warm_smile", "laugh", "serious", "angry", "sad_worried", "surprised", "playful_wink"]
+    tile_w, tile_h = sheet.width // 4, sheet.height // 2
+
+    raw_tiles: dict[str, Image.Image] = {}
+    for idx, ename in enumerate(names):
+        r_idx, c_idx = idx // 4, idx % 4
+        tile = sheet.crop((c_idx * tile_w, r_idx * tile_h, (c_idx + 1) * tile_w, (r_idx + 1) * tile_h))
+        raw_tiles[ename] = _remove_light_studio_bg(tile)
+
+    # All 8 tiles in lisa-expressions.png share identical camera framing:
+    # Eyes centered around L=(152.0, 194.5), R=(228.0, 192.5) (76px apart, nearly level).
+    shared_tile_eyes = ((152.0, 194.5), (228.0, 192.5))
+    aligned_tiles: dict[str, Image.Image] = {
+        ename: _sharpen_rgb(_align_tile_to_canvas(tile_im, (left_eye, right_eye), shared_tile_eyes), radius=0.85, percent=118, threshold=2)
+        for ename, tile_im in raw_tiles.items()
+    }
+
+    # 4. Auxiliary live irises, eyelids, cheek blush, mouths + 8 expressions
+    aux_meta = _build_auxiliary_face_sprites(arr, left_eye, right_eye, mouth, parts_dir, aligned_tiles)
+    expr_meta = _extract_expressions(aligned_tiles, expr_dir, left_eye, right_eye, mouth)
+
+    # 5. Pre-rendered creamy Gaussian-blurred bokeh studio backdrop (zero per-frame blur CPU cost)
+    bg_w, bg_h = 640, 400
+    by, bx = np.mgrid[0:bg_h, 0:bg_w].astype(np.float32)
+    nx = bx / float(bg_w)
+    ny = by / float(bg_h)
+    bg = np.zeros((bg_h, bg_w, 3), dtype=np.float32)
+    bg[:, :, 0] = 8.0
+    bg[:, :, 1] = 6.0
+    bg[:, :, 2] = 10.0
+
+    # Soft studio glow + warm burgundy/rose bokeh orbs
+    orbs = [
+        (0.50, 0.44, 0.36, 0.36, (108.0, 16.0, 42.0), 0.72),
+        (0.32, 0.28, 0.16, 0.22, (158.0, 28.0, 62.0), 0.42),
+        (0.68, 0.34, 0.18, 0.24, (132.0, 22.0, 56.0), 0.38),
+        (0.24, 0.62, 0.14, 0.20, (118.0, 18.0, 48.0), 0.34),
+        (0.74, 0.64, 0.15, 0.21, (145.0, 24.0, 58.0), 0.36),
+        (0.45, 0.22, 0.10, 0.14, (195.0, 55.0, 88.0), 0.26),
+        (0.58, 0.56, 0.11, 0.15, (180.0, 44.0, 78.0), 0.24),
+    ]
+    for ox, oy, rx_o, ry_o, col, strength in orbs:
+        d2 = ((nx - ox) / rx_o) ** 2 + ((ny - oy) / ry_o) ** 2
+        w_orb = np.exp(-1.9 * d2) * strength
+        for ch_i in range(3):
+            bg[:, :, ch_i] += col[ch_i] * w_orb
+
+    # Outer dark vignette so corners stay crisp #08060a
+    vd = np.sqrt(((nx - 0.5) / 0.52) ** 2 + ((ny - 0.48) / 0.52) ** 2)
+    vig = np.clip(1.0 - np.maximum(0.0, vd - 0.55) / 0.45, 0.08, 1.0)
+    bg = bg * vig[:, :, None]
+    bg_im = Image.fromarray(np.clip(np.round(bg), 0, 255).astype(np.uint8), mode="RGB").filter(
+        ImageFilter.GaussianBlur(radius=22.0)
     )
+    bg_im.save(out_path.parent / "stage_bg.png", optimize=True)
 
     manifest = {
-        "version": "2.0.0",
+        "version": "3.0.0",
         "character": "LISA",
+        "mode": "seamless_bust_face_lips",
         "canvas": [CANVAS_W, CANVAS_H],
         "landmarks": {
             "left_eye": [round(left_eye[0], 2), round(left_eye[1], 2)],
             "right_eye": [round(right_eye[0], 2), round(right_eye[1], 2)],
             "mouth": [round(mouth[0], 2), round(mouth[1], 2)],
             "face_center": [round(face_cx, 2), round(face_cy, 2)],
+            "bust_bottom_y": 645,
+        },
+        "anatomy": {
+            "hair": "long wavy burgundy hair integrated seamlessly in body + head",
+            "neck": "collarbones + lace choker + cross necklace in seamless body",
+            "ear": "cross earrings integrated in head silhouette",
+            "arm": "static relaxed velvet dress sleeves integrated in seamless body",
+            "hand": "static hands integrated in seamless body",
+            "skirt": "flared gothic-chic lace mini dress skirt with waist bow",
+            "thighs": "softly faded thigh-up lower crop visible on zoom-out",
+        },
+        "outfits": {
+            "default": "dress",
+            "dress": {"file": "parts/body.png", **body_meta},
+            "classic": {"file": "parts/body_classic.png", **classic_meta},
         },
         "parts": {
-            "hair_back": {"file": "parts/hair_back.png", **hair_back_meta},
-            "thighs": {"file": "parts/thighs.png", **thighs_meta},
-            "skirt": {"file": "parts/skirt.png", **skirt_meta},
-            "torso": {"file": "parts/torso.png", **torso_meta},
-            "arm_left": {"file": "parts/arm_left.png", **arm_l_meta},
-            "hand_left": {"file": "parts/hand_left.png", **hand_l_meta},
-            "arm_right": {"file": "parts/arm_right.png", **arm_r_meta},
-            "hand_right": {"file": "parts/hand_right.png", **hand_r_meta},
-            "neck": {"file": "parts/neck.png", **neck_meta},
-            "ear_left": {"file": "parts/ear_left.png", **ear_l_meta},
-            "ear_right": {"file": "parts/ear_right.png", **ear_r_meta},
+            "body": {"file": "parts/body.png", **body_meta},
+            "body_classic": {"file": "parts/body_classic.png", **classic_meta},
             "head": {"file": "parts/head.png", **head_meta},
             **aux_meta,
         },
@@ -506,13 +711,13 @@ def build_rig(ref_dir: Path | None = None, out_dir: Path | None = None) -> Path:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Build LISA articulated PixiJS 2D rig assets.")
+    parser = argparse.ArgumentParser(description="Build LISA Amika-style 2D portrait rig assets.")
     parser.add_argument("--ref-dir", type=Path, default=DEFAULT_REF_DIR, help="Reference artwork folder")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT_DIR, help="Output assets directory")
     args = parser.parse_args(argv)
     try:
         rig_path = build_rig(ref_dir=args.ref_dir, out_dir=args.out)
-        print(f"Built LISA articulated rig: {rig_path}")
+        print(f"Built LISA portrait rig: {rig_path}")
         return 0
     except FileNotFoundError as exc:
         print(f"Error: {exc}", file=sys.stderr)

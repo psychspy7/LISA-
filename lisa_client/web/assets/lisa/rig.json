@@ -1,261 +1,170 @@
 {
-  "version": "2.0.0",
+  "version": "3.0.0",
   "character": "LISA",
+  "mode": "seamless_bust_face_lips",
   "canvas": [
     960,
     1260
   ],
   "landmarks": {
     "left_eye": [
-      441.76,
-      219.98
+      441.38,
+      220.48
     ],
     "right_eye": [
-      513.44,
-      215.92
+      511.75,
+      216.61
     ],
     "mouth": [
-      472.0,
-      275.0
+      479.38,
+      273.68
     ],
     "face_center": [
-      477.6,
-      233.95
-    ]
+      476.56,
+      234.54
+    ],
+    "bust_bottom_y": 645
   },
-  "parts": {
-    "hair_back": {
-      "file": "parts/hair_back.png",
-      "x": 480.0,
-      "y": 265.0,
-      "width": 658,
-      "height": 762,
-      "pivotX": 329.0,
-      "pivotY": 133.0,
-      "box": [
-        151,
-        132,
-        809,
-        894
-      ]
-    },
-    "thighs": {
-      "file": "parts/thighs.png",
-      "x": 480.0,
-      "y": 960.0,
-      "width": 487,
-      "height": 318,
-      "pivotX": 243.0,
-      "pivotY": 28.0,
-      "box": [
-        237,
-        932,
-        724,
-        1250
-      ]
-    },
-    "skirt": {
-      "file": "parts/skirt.png",
-      "x": 480.0,
-      "y": 725.0,
-      "width": 527,
-      "height": 357,
-      "pivotX": 263.0,
-      "pivotY": 48.0,
-      "box": [
-        217,
-        677,
-        744,
-        1034
-      ]
-    },
-    "torso": {
-      "file": "parts/torso.png",
+  "anatomy": {
+    "hair": "long wavy burgundy hair integrated seamlessly in body + head",
+    "neck": "collarbones + lace choker + cross necklace in seamless body",
+    "ear": "cross earrings integrated in head silhouette",
+    "arm": "static relaxed velvet dress sleeves integrated in seamless body",
+    "hand": "static hands integrated in seamless body",
+    "skirt": "flared gothic-chic lace mini dress skirt with waist bow",
+    "thighs": "softly faded thigh-up lower crop visible on zoom-out"
+  },
+  "outfits": {
+    "default": "dress",
+    "dress": {
+      "file": "parts/body.png",
       "x": 480.0,
       "y": 560.0,
-      "width": 405,
-      "height": 397,
-      "pivotX": 202.0,
-      "pivotY": 213.0,
+      "width": 643,
+      "height": 993,
+      "pivotX": 313.0,
+      "pivotY": 302.0,
       "box": [
-        278,
-        347,
-        683,
-        744
+        167,
+        258,
+        810,
+        1251
       ]
     },
-    "arm_left": {
-      "file": "parts/arm_left.png",
-      "x": 320.0,
-      "y": 415.0,
-      "width": 248,
-      "height": 562,
-      "pivotX": 208.0,
-      "pivotY": 48.0,
-      "box": [
-        112,
-        367,
-        360,
-        929
-      ]
-    },
-    "hand_left": {
-      "file": "parts/hand_left.png",
-      "x": 128.0,
-      "y": 912.0,
-      "width": 179,
-      "height": 243,
-      "pivotX": 54.0,
-      "pivotY": 30.0,
-      "box": [
-        74,
-        882,
-        253,
-        1125
-      ]
-    },
-    "arm_right": {
-      "file": "parts/arm_right.png",
-      "x": 640.0,
-      "y": 415.0,
-      "width": 225,
-      "height": 562,
-      "pivotX": 39.0,
-      "pivotY": 48.0,
-      "box": [
-        601,
-        367,
-        826,
-        929
-      ]
-    },
-    "hand_right": {
-      "file": "parts/hand_right.png",
-      "x": 828.0,
-      "y": 912.0,
-      "width": 131,
-      "height": 223,
-      "pivotX": 120.0,
-      "pivotY": 30.0,
-      "box": [
-        708,
-        882,
-        839,
-        1105
-      ]
-    },
-    "neck": {
-      "file": "parts/neck.png",
+    "classic": {
+      "file": "parts/body_classic.png",
       "x": 480.0,
-      "y": 355.0,
-      "width": 157,
-      "height": 187,
-      "pivotX": 78.0,
-      "pivotY": 83.0,
+      "y": 560.0,
+      "width": 768,
+      "height": 1036,
+      "pivotX": 407.0,
+      "pivotY": 345.0,
       "box": [
-        402,
-        272,
-        559,
-        459
+        73,
+        215,
+        841,
+        1251
+      ]
+    }
+  },
+  "parts": {
+    "body": {
+      "file": "parts/body.png",
+      "x": 480.0,
+      "y": 560.0,
+      "width": 643,
+      "height": 993,
+      "pivotX": 313.0,
+      "pivotY": 302.0,
+      "box": [
+        167,
+        258,
+        810,
+        1251
       ]
     },
-    "ear_left": {
-      "file": "parts/ear_left.png",
-      "x": 420.0,
-      "y": 250.0,
-      "width": 49,
-      "height": 87,
-      "pivotX": 32.0,
-      "pivotY": 35.0,
+    "body_classic": {
+      "file": "parts/body_classic.png",
+      "x": 480.0,
+      "y": 560.0,
+      "width": 768,
+      "height": 1036,
+      "pivotX": 407.0,
+      "pivotY": 345.0,
       "box": [
-        388,
+        73,
         215,
-        437,
-        302
-      ]
-    },
-    "ear_right": {
-      "file": "parts/ear_right.png",
-      "x": 540.0,
-      "y": 250.0,
-      "width": 49,
-      "height": 87,
-      "pivotX": 16.0,
-      "pivotY": 35.0,
-      "box": [
-        524,
-        215,
-        573,
-        302
+        841,
+        1251
       ]
     },
     "head": {
       "file": "parts/head.png",
       "x": 480.0,
-      "y": 302.0,
-      "width": 327,
-      "height": 317,
-      "pivotX": 163.0,
-      "pivotY": 275.0,
+      "y": 298.0,
+      "width": 373,
+      "height": 303,
+      "pivotX": 180.0,
+      "pivotY": 271.0,
       "box": [
-        317,
+        300,
         27,
-        644,
-        344
+        673,
+        330
       ]
     },
     "eye_left": {
       "file": "parts/eye_left.png",
-      "x": 441.76,
-      "y": 219.98,
-      "width": 34,
-      "height": 33,
-      "pivotX": 16.76,
-      "pivotY": 15.98,
+      "x": 441.38,
+      "y": 220.48,
+      "width": 30,
+      "height": 30,
+      "pivotX": 14.38,
+      "pivotY": 14.48,
       "box": [
-        425,
-        204,
-        459,
-        237
+        427,
+        206,
+        457,
+        236
       ]
     },
     "eye_right": {
       "file": "parts/eye_right.png",
-      "x": 513.44,
-      "y": 215.92,
-      "width": 34,
-      "height": 33,
-      "pivotX": 16.44,
-      "pivotY": 15.92,
+      "x": 511.75,
+      "y": 216.61,
+      "width": 29,
+      "height": 30,
+      "pivotX": 13.75,
+      "pivotY": 14.61,
       "box": [
-        497,
-        200,
-        531,
-        233
+        498,
+        202,
+        527,
+        232
       ]
     },
     "eyelid_left": {
       "file": "parts/eyelid_left.png",
-      "x": 441.76,
-      "y": 209.98,
-      "width": 44,
-      "height": 30,
-      "pivotX": 22.0,
+      "x": 438.38,
+      "y": 206.98,
+      "width": 66,
+      "height": 36,
+      "pivotX": 33.0,
       "pivotY": 2.0
     },
     "eyelid_right": {
       "file": "parts/eyelid_right.png",
-      "x": 513.44,
-      "y": 205.92,
-      "width": 44,
-      "height": 30,
-      "pivotX": 22.0,
+      "x": 516.25,
+      "y": 203.11,
+      "width": 66,
+      "height": 36,
+      "pivotX": 33.0,
       "pivotY": 2.0
     },
     "blush": {
       "file": "parts/blush.png",
-      "x": 477.6,
-      "y": 251.95,
+      "x": 476.56,
+      "y": 246.54,
       "width": 160,
       "height": 72,
       "pivotX": 80.0,
@@ -264,86 +173,142 @@
     "mouth": {
       "closed_file": "parts/mouth_closed.png",
       "open_file": "parts/mouth_open.png",
-      "x": 472.0,
-      "y": 275.0,
-      "width": 56,
-      "height": 40,
-      "pivotX": 28.0,
-      "pivotY": 20.0
+      "mid_file": "parts/mouth_mid.png",
+      "wide_file": "parts/mouth_wide.png",
+      "x": 479.38,
+      "y": 273.68,
+      "width": 66,
+      "height": 49,
+      "pivotX": 32.38,
+      "pivotY": 23.68,
+      "box": [
+        447,
+        250,
+        513,
+        299
+      ]
     }
   },
   "expressions": {
     "neutral": {
       "file": "expressions/neutral.png",
-      "x": 479.1,
-      "y": 246.47,
-      "width": 168,
-      "height": 149,
-      "pivotX": 83.78,
-      "pivotY": 76.02
+      "x": 478.06,
+      "y": 248.11,
+      "width": 141,
+      "height": 111,
+      "pivotX": 72.06,
+      "pivotY": 55.11,
+      "box": [
+        406,
+        193,
+        547,
+        304
+      ]
     },
     "warm_smile": {
       "file": "expressions/warm_smile.png",
-      "x": 479.1,
-      "y": 246.47,
-      "width": 168,
-      "height": 149,
-      "pivotX": 83.78,
-      "pivotY": 76.02
+      "x": 478.06,
+      "y": 248.11,
+      "width": 141,
+      "height": 111,
+      "pivotX": 72.06,
+      "pivotY": 55.11,
+      "box": [
+        406,
+        193,
+        547,
+        304
+      ]
     },
     "laugh": {
       "file": "expressions/laugh.png",
-      "x": 479.1,
-      "y": 246.47,
-      "width": 168,
-      "height": 149,
-      "pivotX": 83.78,
-      "pivotY": 76.02
+      "x": 478.06,
+      "y": 248.11,
+      "width": 142,
+      "height": 109,
+      "pivotX": 72.06,
+      "pivotY": 53.11,
+      "box": [
+        406,
+        195,
+        548,
+        304
+      ]
     },
     "serious": {
       "file": "expressions/serious.png",
-      "x": 479.1,
-      "y": 246.47,
-      "width": 168,
-      "height": 149,
-      "pivotX": 83.78,
-      "pivotY": 76.02
+      "x": 478.06,
+      "y": 248.11,
+      "width": 141,
+      "height": 110,
+      "pivotX": 72.06,
+      "pivotY": 54.11,
+      "box": [
+        406,
+        194,
+        547,
+        304
+      ]
     },
     "angry": {
       "file": "expressions/angry.png",
-      "x": 479.1,
-      "y": 246.47,
-      "width": 168,
-      "height": 149,
-      "pivotX": 83.78,
-      "pivotY": 76.02
+      "x": 478.06,
+      "y": 248.11,
+      "width": 141,
+      "height": 111,
+      "pivotX": 72.06,
+      "pivotY": 55.11,
+      "box": [
+        406,
+        193,
+        547,
+        304
+      ]
     },
     "sad_worried": {
       "file": "expressions/sad_worried.png",
-      "x": 479.1,
-      "y": 246.47,
-      "width": 168,
-      "height": 149,
-      "pivotX": 83.78,
-      "pivotY": 76.02
+      "x": 478.06,
+      "y": 248.11,
+      "width": 141,
+      "height": 113,
+      "pivotX": 72.06,
+      "pivotY": 57.11,
+      "box": [
+        406,
+        191,
+        547,
+        304
+      ]
     },
     "surprised": {
       "file": "expressions/surprised.png",
-      "x": 479.1,
-      "y": 246.47,
-      "width": 168,
-      "height": 149,
-      "pivotX": 83.78,
-      "pivotY": 76.02
+      "x": 478.06,
+      "y": 248.11,
+      "width": 141,
+      "height": 115,
+      "pivotX": 72.06,
+      "pivotY": 59.11,
+      "box": [
+        406,
+        189,
+        547,
+        304
+      ]
     },
     "playful_wink": {
       "file": "expressions/playful_wink.png",
-      "x": 479.1,
-      "y": 246.47,
-      "width": 168,
-      "height": 149,
-      "pivotX": 83.78,
-      "pivotY": 76.02
+      "x": 478.06,
+      "y": 248.11,
+      "width": 141,
+      "height": 111,
+      "pivotX": 72.06,
+      "pivotY": 55.11,
+      "box": [
+        406,
+        193,
+        547,
+        304
+      ]
     }
   }
 }

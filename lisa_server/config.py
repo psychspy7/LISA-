@@ -37,9 +37,15 @@ class ServerStateConfig:
             "LISA_MODE": "mode",
             "LISA_LLM_PROVIDER": "llm_provider",
             "LISA_LLM_MODEL": "llm_model",
+            "LISA_LLM_BASE_URL": "llm_base_url",
+            "KITTY_AI_URL": "kitty_ai_url",
+            "KITTY_AI_TOKEN": "kitty_ai_token",
             "LISA_OLLAMA_URL": "ollama_base_url",
             "LISA_STT_PROVIDER": "stt_provider",
             "LISA_TTS_PROVIDER": "tts_provider",
+            "LISA_TTS_MODEL": "tts_model",
+            "LISA_TTS_VOICE": "tts_voice",
+            "LISA_TTS_BASE_URL": "tts_base_url",
             "LISA_VISION_ENABLED": "vision_enabled",
             "OPENROUTER_API_KEY": "openrouter_api_key",
             "OPENAI_API_KEY": "openai_api_key",
@@ -48,6 +54,10 @@ class ServerStateConfig:
             "ELEVENLABS_API_KEY": "elevenlabs_api_key",
             "FISH_API_KEY": "fish_api_key",
             "ANTHROPIC_API_KEY": "anthropic_api_key",
+            "CLOUDFLARE_API_KEY": "cloudflare_api_key",
+            "CF_API_TOKEN": "cloudflare_api_key",
+            "CLOUDFLARE_ACCOUNT_ID": "cloudflare_account_id",
+            "CF_ACCOUNT_ID": "cloudflare_account_id",
         }
         for env_key, cfg_key in mapping.items():
             val = os.environ.get(env_key)
@@ -77,7 +87,12 @@ class ServerStateConfig:
         ).strip()
 
         self.server = ServerConfig(**env_cfg)
-        self.persona: dict[str, Any] = {"name": "LISA", "language": "en"}
+        self.persona: dict[str, Any] = {
+            "name": "LISA",
+            "language": "en",
+            "unfiltered_mode": True,
+            "style_notes": "",
+        }
         self.user_profile: dict[str, Any] = {"name": "Owner", "city": ""}
         self.voice: dict[str, Any] = {"tts_provider": self.server.tts_provider, "volume": 0.8}
         self.hardware: dict[str, Any] = {"esp32_enabled": False}
@@ -104,6 +119,23 @@ class ServerStateConfig:
                 self.voice.update(data["voice"])
             if isinstance(data.get("hardware"), dict):
                 self.hardware.update(data["hardware"])
+            if isinstance(data.get("providers"), dict):
+                p = data["providers"]
+                for k in (
+                    "llm_provider",
+                    "llm_model",
+                    "llm_base_url",
+                    "kitty_ai_url",
+                    "ollama_base_url",
+                    "stt_provider",
+                    "tts_provider",
+                    "tts_model",
+                    "tts_voice",
+                    "tts_base_url",
+                    "cloudflare_account_id",
+                ):
+                    if isinstance(p.get(k), str) and p[k] != "":
+                        setattr(self.server, k, p[k])
             if isinstance(data.get("quiet_hours"), dict):
                 self.server.quiet_hours = QuietHoursConfig(**data["quiet_hours"])
             if isinstance(data.get("proactive_frequency"), str):
@@ -119,6 +151,19 @@ class ServerStateConfig:
             "user_profile": self.user_profile,
             "voice": self.voice,
             "hardware": self.hardware,
+            "providers": {
+                "llm_provider": self.server.llm_provider,
+                "llm_model": self.server.llm_model,
+                "llm_base_url": self.server.llm_base_url,
+                "kitty_ai_url": self.server.kitty_ai_url,
+                "ollama_base_url": self.server.ollama_base_url,
+                "stt_provider": self.server.stt_provider,
+                "tts_provider": self.server.tts_provider,
+                "tts_model": self.server.tts_model,
+                "tts_voice": self.server.tts_voice,
+                "tts_base_url": self.server.tts_base_url,
+                "cloudflare_account_id": self.server.cloudflare_account_id,
+            },
             "quiet_hours": self.server.quiet_hours.model_dump(),
             "proactive_frequency": self.proactive_frequency_wire,
         }
@@ -145,6 +190,26 @@ class ServerStateConfig:
             self.voice.update(body["voice"])
         if isinstance(body.get("hardware"), dict):
             self.hardware.update(body["hardware"])
+
+        if isinstance(body.get("providers"), dict):
+            p = body["providers"]
+            for k in (
+                "llm_provider",
+                "llm_model",
+                "llm_base_url",
+                "kitty_ai_url",
+                "ollama_base_url",
+                "stt_provider",
+                "tts_provider",
+                "tts_model",
+                "tts_voice",
+                "tts_base_url",
+                "cloudflare_account_id",
+            ):
+                if k in p and isinstance(p[k], str):
+                    setattr(self.server, k, p[k].strip())
+            if isinstance(p.get("vision_enabled"), bool):
+                self.server.vision_enabled = p["vision_enabled"]
 
         if isinstance(body.get("provider_secrets"), dict):
             for k, v in body["provider_secrets"].items():

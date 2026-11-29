@@ -265,7 +265,7 @@ def test_t1_f04_05_cursor_head_tilt_and_eye_gaze_tracking(stage_session) -> None
     assert abs(left_tilt - right_tilt) > 0.01
 
 
-def test_t1_f04_06_speaking_arm_gestures_and_zero_cdn_offline(stage_session) -> None:
+def test_t1_f04_06_face_head_gestures_zoom_controls_and_zero_cdn_offline(stage_session) -> None:
     tid = "T1-F04-06"
     sess = stage_session(width=1440, height=900, block_external=True, test_id=tid)
     sess.driver.wait_for("window.AvatarEngine && window.AvatarEngine.getDebugState().frameCount >= 5", timeout=5.0)
@@ -274,29 +274,46 @@ def test_t1_f04_06_speaking_arm_gestures_and_zero_cdn_offline(stage_session) -> 
         f"[E2E][{tid}] External CDN requests attempted: {sess.driver.external_requests}"
     )
 
-    sess.evaluate("window.AvatarEngine.triggerGesture('none')")
-    time.sleep(0.2)
-    idle_shots = [sess.capture_screenshot()]
-    for _ in range(3):
-        time.sleep(0.2)
-        idle_shots.append(sess.capture_screenshot())
-    base_shot = idle_shots[0]
-    idle_baseline = max(image_diff_ratio(base_shot, s, threshold=10) for s in idle_shots[1:])
+    # Verify blurred atmospheric background layer
+    blur_style = sess.evaluate(
+        """(() => {
+            const bg = document.getElementById('stage-bg');
+            return bg ? getComputedStyle(bg).filter : '';
+        })()"""
+    )
+    assert "blur" in (blur_style or "").lower(), f"[E2E][{tid}] Expected blurred backdrop on #stage-bg, got {blur_style!r}"
 
-    gesture_diffs: dict[str, float] = {}
-    for g in ("wave", "explain", "open_hands", "shy", "think", "celebrate", "point_playful"):
+    # Verify user zoom in / out / reset buttons work
+    z0 = float(sess.get_debug_state()["userZoom"])
+    assert 0.9 <= z0 <= 1.1, f"[E2E][{tid}] Unexpected default breast-up userZoom: {z0}"
+    sess.evaluate("document.getElementById('zoom-in-btn').click()")
+    time.sleep(0.35)
+    z_in = float(sess.get_debug_state()["userZoom"])
+    assert z_in > z0 + 0.08, f"[E2E][{tid}] Zoom-in button failed: before={z0}, after={z_in}"
+
+    sess.evaluate("document.getElementById('zoom-out-btn').click(); document.getElementById('zoom-out-btn').click();")
+    time.sleep(0.4)
+    z_out = float(sess.get_debug_state()["userZoom"])
+    assert z_out < z0 - 0.05, f"[E2E][{tid}] Zoom-out button failed: default={z0}, out={z_out}"
+
+    sess.evaluate("document.getElementById('zoom-reset-btn').click()")
+    time.sleep(0.35)
+    assert abs(float(sess.get_debug_state()["userZoom"]) - 1.0) <= 0.06
+
+    # Verify gesture cue triggers subtle face/head tilt response without arm/leg articulation
+    sess.evaluate("window.AvatarEngine.triggerGesture('none')")
+    time.sleep(0.25)
+    base_tilt = float(sess.get_debug_state()["headTilt"])
+    tilts: dict[str, float] = {}
+    for g in ("wave", "shy", "think", "point_playful"):
         sess.evaluate(f"window.AvatarEngine.triggerGesture({json.dumps(g)})")
-        time.sleep(0.2)
+        time.sleep(0.25)
         dbg = sess.get_debug_state()
         assert dbg.get("gesture") == g, f"[E2E][{tid}] Gesture state mismatch: {dbg}"
-        shot = sess.capture_screenshot()
-        gesture_diffs[g] = image_diff_ratio(base_shot, shot, threshold=10)
+        tilts[g] = float(dbg["headTilt"])
 
-    threshold_diff = max(idle_baseline * 1.4, idle_baseline + 0.002)
-    significant = [g for g, d in gesture_diffs.items() if d > threshold_diff]
-    assert len(significant) >= 3, (
-        f"[E2E][{tid}] Arm/hand gestures did not exceed idle jitter baseline "
-        f"(idle_baseline={idle_baseline:.5f}, threshold={threshold_diff:.5f}, diffs={gesture_diffs})"
+    assert any(abs(v - base_tilt) > 1.0 for v in tilts.values()), (
+        f"[E2E][{tid}] Subtle head/face gesture cues did not respond: base={base_tilt}, tilts={tilts}"
     )
 
 
@@ -455,6 +472,17 @@ def test_t1_f05_05_settings_drawer_controls_and_offline_state(stage_session) -> 
             const txt = (document.body.innerText || '').toLowerCase();
             return {
                 hasVolume: txt.includes('volume') || Boolean(document.querySelector('input[type="range"]')),
+                hasBlur: txt.includes('blur') && Boolean(document.getElementById('cfg-bg-blur')),
+                hasCloudflare: txt.includes('cloudflare') && Boolean(document.getElementById('cfg-cf-api-key')),
+                hasMultiApiAndTest: (
+                    Boolean(document.getElementById('cfg-openai-key'))
+                    && Boolean(document.getElementById('cfg-elevenlabs-key'))
+                    && Boolean(document.getElementById('cfg-kitty-url'))
+                    && Boolean(document.getElementById('kitty-login-btn'))
+                    && Boolean(document.getElementById('cfg-unfiltered'))
+                    && Boolean(document.getElementById('test-chat-btn'))
+                    && Boolean(document.getElementById('test-voice-btn'))
+                ),
                 hasProactive: txt.includes('proactive') || txt.includes('rare'),
                 hasProfile: txt.includes('name') && txt.includes('city'),
                 hasMemory: txt.includes('memory'),
