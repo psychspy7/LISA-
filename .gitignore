@@ -1,0 +1,39 @@
+# Python / virtualenvs / caches
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+*.egg
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local databases, secrets & runtime state
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+owner_auth.bin
+session_token.bin
+data/
+logs/
+*.log
+
+# OS / IDE / temp
+.DS_Store
+Thumbs.db
+*.tmp
+.vscode/
+.idea/

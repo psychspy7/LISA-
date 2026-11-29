@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LISA — Kitty Corp</title>
+  <link rel="icon" href="favicon.ico" type="image/x-icon">
+  <link rel="stylesheet" href="css/stage.css">
+</head>
+<body>
+  <div id="stage-shell">
+    <div id="pixi-container"></div>
+
+    <!-- Top status & quick controls -->
+    <header id="top-hud">
+      <span id="status-dot" class="status-dot offline"></span>
+      <span id="conn-label">Offline</span>
+      <button id="owner-btn" class="hud-btn" data-testid="owner-btn" aria-label="Owner Login">Owner</button>
+      <button id="settings-btn" class="hud-btn" data-testid="settings-btn" aria-label="Settings">Settings</button>
+    </header>
+
+    <!-- Thinking & Live Subtitle Overlay -->
+    <div id="thinking-indicator" data-testid="thinking-indicator" class="thinking-indicator">
+      <span class="think-dot"></span>
+      <span class="think-dot"></span>
+      <span class="think-dot"></span>
+    </div>
+    <div id="subtitle-pill" data-testid="subtitle-pill" class="subtitle-pill"></div>
+
+    <!-- Bottom chat & voice dock -->
+    <footer id="bottom-dock">
+      <button id="ptt-btn" data-testid="ptt-btn" aria-label="Hold PTT" title="Hold for PTT">PTT</button>
+      <button id="mic-btn" data-testid="mic-btn" aria-label="Mic Tap to talk" title="Tap to talk">Mic</button>
+      <input id="chat-input" data-testid="chat-input" type="text" placeholder="Talk to LISA..." autocomplete="off">
+      <button id="stop-btn" data-testid="stop-btn" aria-label="Stop speaking">Stop</button>
+      <button id="send-btn" data-testid="send-btn" aria-label="Send message">&gt;</button>
+    </footer>
+
+    <!-- Settings Drawer (Amika-inspired companion controls) -->
+    <aside id="settings-drawer" data-testid="settings-drawer">
+      <div class="drawer-header">
+        <span>LISA Companion Settings</span>
+        <button id="close-settings-btn" class="hud-btn" aria-label="Close Settings">x</button>
+      </div>
+
+      <div class="drawer-section">
+        <div class="field-row">
+          <label for="cfg-backend-url">Backend URL</label>
+          <input id="cfg-backend-url" class="field-input" type="text" value="http://127.0.0.1:8765">
+        </div>
+        <div class="field-row">
+          <label for="volume-slider">Voice Volume</label>
+          <input id="volume-slider" data-testid="volume-slider" class="field-input" type="range" min="0" max="100" value="80">
+        </div>
+        <div class="field-row">
+          <label for="cfg-proactive">Proactive Frequency</label>
+          <select id="cfg-proactive" class="field-input">
+            <option value="normal">Normal</option>
+            <option value="rarely">Rarely</option>
+            <option value="off">Off</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="field-row">
+          <label for="cfg-user-name">User Name</label>
+          <input id="cfg-user-name" class="field-input" type="text" placeholder="Owner">
+        </div>
+        <div class="field-row">
+          <label for="cfg-user-city">City</label>
+          <input id="cfg-user-city" class="field-input" type="text" placeholder="Your city">
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-header" style="font-size:13px;">
+          <span>Deliberate Memory</span>
+        </div>
+        <div id="memory-list">Owner login required to manage deliberate memories.</div>
+      </div>
+
+      <button id="save-settings-btn" class="primary-btn">Save & Reconnect</button>
+    </aside>
+
+    <!-- Owner Auth Modal -->
+    <div id="auth-modal">
+      <div class="modal-card">
+        <h3>Owner Unlock</h3>
+        <input id="auth-passcode" class="field-input" style="width:100%;" type="password" placeholder="Owner passcode">
+        <span id="auth-error" style="display:none;color:#ff6b81;font-size:12px;">Invalid passcode</span>
+        <button id="auth-submit-btn" class="primary-btn">Unlock</button>
+        <button id="auth-cancel-btn" class="hud-btn">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="vendor/pixi-legacy.min.js"></script>
+  <script src="js/audio-player.js"></script>
+  <script src="js/avatar-engine.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

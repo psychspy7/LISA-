@@ -1,0 +1,349 @@
+{
+  "version": "2.0.0",
+  "character": "LISA",
+  "canvas": [
+    960,
+    1260
+  ],
+  "landmarks": {
+    "left_eye": [
+      441.76,
+      219.98
+    ],
+    "right_eye": [
+      513.44,
+      215.92
+    ],
+    "mouth": [
+      472.0,
+      275.0
+    ],
+    "face_center": [
+      477.6,
+      233.95
+    ]
+  },
+  "parts": {
+    "hair_back": {
+      "file": "parts/hair_back.png",
+      "x": 480.0,
+      "y": 265.0,
+      "width": 658,
+      "height": 762,
+      "pivotX": 329.0,
+      "pivotY": 133.0,
+      "box": [
+        151,
+        132,
+        809,
+        894
+      ]
+    },
+    "thighs": {
+      "file": "parts/thighs.png",
+      "x": 480.0,
+      "y": 960.0,
+      "width": 487,
+      "height": 318,
+      "pivotX": 243.0,
+      "pivotY": 28.0,
+      "box": [
+        237,
+        932,
+        724,
+        1250
+      ]
+    },
+    "skirt": {
+      "file": "parts/skirt.png",
+      "x": 480.0,
+      "y": 725.0,
+      "width": 527,
+      "height": 357,
+      "pivotX": 263.0,
+      "pivotY": 48.0,
+      "box": [
+        217,
+        677,
+        744,
+        1034
+      ]
+    },
+    "torso": {
+      "file": "parts/torso.png",
+      "x": 480.0,
+      "y": 560.0,
+      "width": 405,
+      "height": 397,
+      "pivotX": 202.0,
+      "pivotY": 213.0,
+      "box": [
+        278,
+        347,
+        683,
+        744
+      ]
+    },
+    "arm_left": {
+      "file": "parts/arm_left.png",
+      "x": 320.0,
+      "y": 415.0,
+      "width": 248,
+      "height": 562,
+      "pivotX": 208.0,
+      "pivotY": 48.0,
+      "box": [
+        112,
+        367,
+        360,
+        929
+      ]
+    },
+    "hand_left": {
+      "file": "parts/hand_left.png",
+      "x": 128.0,
+      "y": 912.0,
+      "width": 179,
+      "height": 243,
+      "pivotX": 54.0,
+      "pivotY": 30.0,
+      "box": [
+        74,
+        882,
+        253,
+        1125
+      ]
+    },
+    "arm_right": {
+      "file": "parts/arm_right.png",
+      "x": 640.0,
+      "y": 415.0,
+      "width": 225,
+      "height": 562,
+      "pivotX": 39.0,
+      "pivotY": 48.0,
+      "box": [
+        601,
+        367,
+        826,
+        929
+      ]
+    },
+    "hand_right": {
+      "file": "parts/hand_right.png",
+      "x": 828.0,
+      "y": 912.0,
+      "width": 131,
+      "height": 223,
+      "pivotX": 120.0,
+      "pivotY": 30.0,
+      "box": [
+        708,
+        882,
+        839,
+        1105
+      ]
+    },
+    "neck": {
+      "file": "parts/neck.png",
+      "x": 480.0,
+      "y": 355.0,
+      "width": 157,
+      "height": 187,
+      "pivotX": 78.0,
+      "pivotY": 83.0,
+      "box": [
+        402,
+        272,
+        559,
+        459
+      ]
+    },
+    "ear_left": {
+      "file": "parts/ear_left.png",
+      "x": 420.0,
+      "y": 250.0,
+      "width": 49,
+      "height": 87,
+      "pivotX": 32.0,
+      "pivotY": 35.0,
+      "box": [
+        388,
+        215,
+        437,
+        302
+      ]
+    },
+    "ear_right": {
+      "file": "parts/ear_right.png",
+      "x": 540.0,
+      "y": 250.0,
+      "width": 49,
+      "height": 87,
+      "pivotX": 16.0,
+      "pivotY": 35.0,
+      "box": [
+        524,
+        215,
+        573,
+        302
+      ]
+    },
+    "head": {
+      "file": "parts/head.png",
+      "x": 480.0,
+      "y": 302.0,
+      "width": 327,
+      "height": 317,
+      "pivotX": 163.0,
+      "pivotY": 275.0,
+      "box": [
+        317,
+        27,
+        644,
+        344
+      ]
+    },
+    "eye_left": {
+      "file": "parts/eye_left.png",
+      "x": 441.76,
+      "y": 219.98,
+      "width": 34,
+      "height": 33,
+      "pivotX": 16.76,
+      "pivotY": 15.98,
+      "box": [
+        425,
+        204,
+        459,
+        237
+      ]
+    },
+    "eye_right": {
+      "file": "parts/eye_right.png",
+      "x": 513.44,
+      "y": 215.92,
+      "width": 34,
+      "height": 33,
+      "pivotX": 16.44,
+      "pivotY": 15.92,
+      "box": [
+        497,
+        200,
+        531,
+        233
+      ]
+    },
+    "eyelid_left": {
+      "file": "parts/eyelid_left.png",
+      "x": 441.76,
+      "y": 209.98,
+      "width": 44,
+      "height": 30,
+      "pivotX": 22.0,
+      "pivotY": 2.0
+    },
+    "eyelid_right": {
+      "file": "parts/eyelid_right.png",
+      "x": 513.44,
+      "y": 205.92,
+      "width": 44,
+      "height": 30,
+      "pivotX": 22.0,
+      "pivotY": 2.0
+    },
+    "blush": {
+      "file": "parts/blush.png",
+      "x": 477.6,
+      "y": 251.95,
+      "width": 160,
+      "height": 72,
+      "pivotX": 80.0,
+      "pivotY": 36.0
+    },
+    "mouth": {
+      "closed_file": "parts/mouth_closed.png",
+      "open_file": "parts/mouth_open.png",
+      "x": 472.0,
+      "y": 275.0,
+      "width": 56,
+      "height": 40,
+      "pivotX": 28.0,
+      "pivotY": 20.0
+    }
+  },
+  "expressions": {
+    "neutral": {
+      "file": "expressions/neutral.png",
+      "x": 479.1,
+      "y": 246.47,
+      "width": 168,
+      "height": 149,
+      "pivotX": 83.78,
+      "pivotY": 76.02
+    },
+    "warm_smile": {
+      "file": "expressions/warm_smile.png",
+      "x": 479.1,
+      "y": 246.47,
+      "width": 168,
+      "height": 149,
+      "pivotX": 83.78,
+      "pivotY": 76.02
+    },
+    "laugh": {
+      "file": "expressions/laugh.png",
+      "x": 479.1,
+      "y": 246.47,
+      "width": 168,
+      "height": 149,
+      "pivotX": 83.78,
+      "pivotY": 76.02
+    },
+    "serious": {
+      "file": "expressions/serious.png",
+      "x": 479.1,
+      "y": 246.47,
+      "width": 168,
+      "height": 149,
+      "pivotX": 83.78,
+      "pivotY": 76.02
+    },
+    "angry": {
+      "file": "expressions/angry.png",
+      "x": 479.1,
+      "y": 246.47,
+      "width": 168,
+      "height": 149,
+      "pivotX": 83.78,
+      "pivotY": 76.02
+    },
+    "sad_worried": {
+      "file": "expressions/sad_worried.png",
+      "x": 479.1,
+      "y": 246.47,
+      "width": 168,
+      "height": 149,
+      "pivotX": 83.78,
+      "pivotY": 76.02
+    },
+    "surprised": {
+      "file": "expressions/surprised.png",
+      "x": 479.1,
+      "y": 246.47,
+      "width": 168,
+      "height": 149,
+      "pivotX": 83.78,
+      "pivotY": 76.02
+    },
+    "playful_wink": {
+      "file": "expressions/playful_wink.png",
+      "x": 479.1,
+      "y": 246.47,
+      "width": 168,
+      "height": 149,
+      "pivotX": 83.78,
+      "pivotY": 76.02
+    }
+  }
+}

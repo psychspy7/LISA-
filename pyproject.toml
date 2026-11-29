@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "lisa-companion"
+version = "0.1.0"
+description = "LISA (Kitty Corp) — Distributed Windows desktop anime companion"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "PySide6>=6.10",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "websockets>=13.0",
+    "httpx>=0.27",
+    "pydantic>=2.8",
+    "pyserial>=3.5",
+    "sounddevice>=0.5",
+    "pillow>=11.0",
+    "numpy>=2.0",
+    "cryptography>=43.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+lisa-client = "lisa_client.app:main"
+lisa-server = "lisa_server.main:main"
+lisa-app = "lisa_client.app:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["lisa_client", "lisa_server", "shared/lisa_protocol"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit", "tests/integration"]
+addopts = "-q"
