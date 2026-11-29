@@ -86,7 +86,7 @@ def _is_port_available(host: str, port: int) -> bool:
             return False
 
 
-def _start_supervised_server(port: int, data_dir: Path) -> tuple[subprocess.Popen[Any], Any]:
+def _start_supervised_server(port: int, data_dir: Path, *, interactive: bool = False) -> tuple[subprocess.Popen[Any], Any]:
     """Start local `python -m lisa_server` child process and wait for /api/v1/health."""
     if not _is_port_available("127.0.0.1", port):
         raise RuntimeError(f"Port {port} is already in use on 127.0.0.1")
@@ -104,8 +104,12 @@ def _start_supervised_server(port: int, data_dir: Path) -> tuple[subprocess.Pope
         "--data-dir",
         str(srv_data),
     ]
+    child_env = dict(os.environ)
+    if interactive and sys.platform == "win32":
+        child_env.setdefault("LISA_TTS_PROVIDER", "sapi5")
     proc = subprocess.Popen(
         cmd,
+        env=child_env,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
     )
@@ -164,7 +168,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     # Supervised local server mode (`lisa-app` / `--port`)
     if args.port and not url_override:
         try:
-            srv_proc, _srv_job = _start_supervised_server(args.port, data_dir)
+            srv_proc, _srv_job = _start_supervised_server(args.port, data_dir, interactive=not headless)
             url_override = f"http://127.0.0.1:{args.port}"
         except Exception as exc:
             sys.stderr.write(f"Could not start local server on port {args.port}: {exc}\n")

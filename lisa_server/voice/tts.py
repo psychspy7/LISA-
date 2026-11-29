@@ -1,16 +1,69 @@
 """Sentence-split emotion-tagged TTS adapters (ElevenLabs / Windows SAPI5 / valid RIFF/WAVE offline)."""
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import logging
 import math
+import os
 import struct
+import subprocess
+import sys
+import tempfile
 import wave
 
 import httpx
 
 logger = logging.getLogger(__name__)
+
+
+def _synth_sapi5_wav(text: str, emotion: str = "casual_neutral") -> bytes | None:
+    """Synthesize spoken Windows SAPI5 female voice WAV bytes without cloud keys."""
+    if sys.platform != "win32" or not text.strip():
+        return None
+    rate = 1
+    low_e = (emotion or "").lower()
+    if "happy" in low_e or "laugh" in low_e or "playful" in low_e:
+        rate = 2
+    elif "sad" in low_e or "whisper" in low_e:
+        rate = 0
+
+    fd, out_path = tempfile.mkstemp(prefix="lisa_tts_", suffix=".wav")
+    os.close(fd)
+    try:
+        ps_script = (
+            "Add-Type -AssemblyName System.Speech; "
+            "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+            "$v = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Gender -eq 'Female' } | Select-Object -First 1; "
+            "if ($v) { $s.SelectVoice($v.VoiceInfo.Name) }; "
+            f"$s.Rate = {rate}; "
+            "$fmt = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo("
+            "16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, "
+            "[System.Speech.AudioFormat.AudioChannel]::Mono); "
+            "$s.SetOutputToWaveFile($env:LISA_TTS_OUT, $fmt); "
+            "$s.Speak($env:LISA_TTS_TEXT); "
+            "$s.Dispose()"
+        )
+        env = dict(os.environ, LISA_TTS_TEXT=text.strip()[:600], LISA_TTS_OUT=out_path)
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_script],
+            env=env,
+            capture_output=True,
+            timeout=10.0,
+            check=False,
+        )
+        if res.returncode == 0 and os.path.isfile(out_path) and os.path.getsize(out_path) > 44:
+            with open(out_path, "rb") as f:
+                return f.read()
+    except Exception as exc:
+        logger.debug("SAPI5 TTS fallback (%s)", exc)
+    finally:
+        try:
+            os.remove(out_path)
+        except OSError:
+            pass
+    return None
 
 
 def _synth_valid_tone_wav(text: str, emotion: str = "casual_neutral", sample_rate: int = 16000) -> bytes:
@@ -73,6 +126,9 @@ async def synthesize_wav_b64(
                 wav_bytes = buf.getvalue()
         except Exception as exc:
             logger.warning("ElevenLabs TTS failed (%s); falling back offline.", exc)
+
+    if wav_bytes is None and prov in ("sapi5", "windows"):
+        wav_bytes = await asyncio.to_thread(_synth_sapi5_wav, text, emotion)
 
     if wav_bytes is None:
         wav_bytes = _synth_valid_tone_wav(text, emotion=emotion)

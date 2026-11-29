@@ -21,7 +21,13 @@
     _subtitleTimer: null,
     _subtitleBuf: '',
 
+    _micStream: null,
+    _micCtx: null,
+    _micProc: null,
+    _micActive: false,
+
     async start() {
+      this.refreshConfig(global.__LISA_CONFIG__, false);
       this._bindDOM();
 
       if (global.AudioPlayer) {
@@ -213,11 +219,99 @@
       }
     },
 
+    refreshConfig(nextCfg, reconnect = true) {
+      if (!nextCfg || typeof nextCfg !== 'object') return;
+      const nextBackend = nextCfg.backendUrl ? String(nextCfg.backendUrl).replace(/\/+$/, '') : BACKEND_URL;
+      const nextWs = nextCfg.wsUrl || nextBackend.replace(/^http/, 'ws') + '/ws/v1/dialog';
+      const nextTok = nextCfg.token !== undefined ? nextCfg.token : AUTH_TOKEN;
+      const changed = nextWs !== WS_URL || nextTok !== AUTH_TOKEN;
+      BACKEND_URL = nextBackend;
+      WS_URL = nextWs;
+      AUTH_TOKEN = nextTok;
+      const urlInput = document.getElementById('cfg-backend-url');
+      if (urlInput) urlInput.value = BACKEND_URL;
+      if (reconnect && changed && this._ws) {
+        this._reconnectWs();
+      }
+    },
+
+    async _startMicCapture() {
+      if (this._micActive || !global.navigator || !global.navigator.mediaDevices || !global.navigator.mediaDevices.getUserMedia) {
+        return;
+      }
+      try {
+        const stream = await global.navigator.mediaDevices.getUserMedia({ audio: true });
+        if (!this._micActive) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        const Ctx = global.AudioContext || global.webkitAudioContext;
+        if (!Ctx) return;
+        const ctx = new Ctx();
+        const src = ctx.createMediaStreamSource(stream);
+        const proc = ctx.createScriptProcessor(2048, 1, 1);
+        const targetRate = 16000;
+        proc.onaudioprocess = (ev) => {
+          if (!this._micActive || !this._wsReady) return;
+          const inp = ev.inputBuffer.getChannelData(0);
+          const ratio = ctx.sampleRate / targetRate;
+          const outLen = Math.max(1, Math.floor(inp.length / ratio));
+          const pcm = new Int16Array(outLen);
+          for (let i = 0; i < outLen; i += 1) {
+            const sample = inp[Math.min(inp.length - 1, Math.floor(i * ratio))];
+            const s = Math.max(-1, Math.min(1, sample));
+            pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+          }
+          const bytes = new Uint8Array(pcm.buffer);
+          let bin = '';
+          for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
+          this._sendWs({ type: 'audio_chunk', pcm16_b64: global.btoa(bin), sample_rate: targetRate });
+        };
+        src.connect(proc);
+        const zeroGain = ctx.createGain();
+        zeroGain.gain.value = 0;
+        proc.connect(zeroGain);
+        zeroGain.connect(ctx.destination);
+        this._micStream = stream;
+        this._micCtx = ctx;
+        this._micProc = proc;
+      } catch (_err) {
+        // Headless CI or device without microphone remains calm in listening UI state
+      }
+    },
+
+    _stopMicCapture(commitAudio) {
+      if (this._micProc) {
+        try { this._micProc.disconnect(); } catch (_e) {}
+        this._micProc = null;
+      }
+      if (this._micCtx) {
+        try { this._micCtx.close(); } catch (_e) {}
+        this._micCtx = null;
+      }
+      if (this._micStream) {
+        try { this._micStream.getTracks().forEach((t) => t.stop()); } catch (_e) {}
+        this._micStream = null;
+      }
+      if (commitAudio && this._wsReady) {
+        this._sendWs({ type: 'audio_commit' });
+      }
+    },
+
     _setMicListening(on) {
+      const wantOn = Boolean(on);
+      if (global.AudioPlayer) global.AudioPlayer.ensureAudio();
       const micBtn = document.getElementById('mic-btn');
-      if (micBtn) micBtn.classList.toggle('listening', Boolean(on));
+      if (micBtn) micBtn.classList.toggle('listening', wantOn);
       if (global.AvatarEngine) {
-        global.AvatarEngine.setState(on ? 'listening' : 'idle');
+        global.AvatarEngine.setState(wantOn ? 'listening' : 'idle');
+      }
+      if (wantOn && !this._micActive) {
+        this._micActive = true;
+        this._startMicCapture();
+      } else if (!wantOn && this._micActive) {
+        this._micActive = false;
+        this._stopMicCapture(true);
       }
     },
 
@@ -249,6 +343,7 @@
     },
 
     sendUserText(text) {
+      if (global.AudioPlayer) global.AudioPlayer.ensureAudio();
       const trimmed = String(text || '').trim();
       if (!trimmed) return;
       const input = document.getElementById('chat-input');

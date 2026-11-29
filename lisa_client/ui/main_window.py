@@ -11,7 +11,7 @@ from typing import Any
 
 from PySide6.QtCore import QUrl, Qt
 from PySide6.QtGui import QIcon
-from PySide6.QtWebEngineCore import QWebEngineSettings
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineScript, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QMainWindow
 
@@ -96,13 +96,36 @@ class LisaMainWindow(QMainWindow):
         settings = self.view.settings()
         settings.setAttribute(QWebEngineSettings.WebAttribute.WebGLEnabled, True)
         settings.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True)
+        settings.setAttribute(QWebEngineSettings.WebAttribute.PlaybackRequiresUserGesture, False)
         self.setCentralWidget(self.view)
 
         ws_url = backend_url.replace("https://", "wss://").replace("http://", "ws://") + "/ws/v1/dialog"
         cfg_json = json.dumps({"backendUrl": backend_url, "wsUrl": ws_url, "token": token})
 
+        # Inject config at DocumentCreation so app.js reads exact backend URL/port before connecting
+        cfg_script = QWebEngineScript()
+        cfg_script.setName("lisa_runtime_config")
+        cfg_script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+        cfg_script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+        cfg_script.setRunsOnSubFrames(False)
+        cfg_script.setSourceCode(f"window.__LISA_CONFIG__ = {cfg_json};")
+        self.view.page().scripts().insert(cfg_script)
+
+        # Grant local stage WebView microphone access while keeping camera denied unless explicitly enabled
+        def _on_perm_req(origin: QUrl, feature: QWebEnginePage.Feature) -> None:
+            if feature == QWebEnginePage.Feature.MediaAudioCapture and origin.host() in ("127.0.0.1", "localhost"):
+                policy = QWebEnginePage.PermissionPolicy.PermissionGrantedByUser
+            else:
+                policy = QWebEnginePage.PermissionPolicy.PermissionDeniedByUser
+            self.view.page().setFeaturePermission(origin, feature, policy)
+
+        self.view.page().featurePermissionRequested.connect(_on_perm_req)
+
         def _on_loaded(_ok: bool) -> None:
-            self.view.page().runJavaScript(f"window.__LISA_CONFIG__ = {cfg_json};")
+            self.view.page().runJavaScript(
+                f"window.__LISA_CONFIG__ = {cfg_json};"
+                "if (window.LisaUI && window.LisaUI.refreshConfig) window.LisaUI.refreshConfig(window.__LISA_CONFIG__);"
+            )
 
         self.view.loadFinished.connect(_on_loaded)
         self.view.setUrl(QUrl(self._stage_server.url + ("?pet=1" if pet_mode else "")))
