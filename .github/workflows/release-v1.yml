@@ -7,6 +7,9 @@ on:
       - "v1.*"
       - "v1.0.1"
 
+permissions:
+  contents: write
+
 jobs:
   build-windows:
     runs-on: windows-latest
@@ -35,17 +38,33 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
-      - name: Install Gradle & sync web stage assets
+      - name: Bootstrap Gradle 8.13, Android SDK 35 & sync web stage assets
         run: |
           python3 scripts/build_icons.py
           mkdir -p packaging/android/app/src/main/assets/web
           cp -r lisa_client/web/* packaging/android/app/src/main/assets/web/
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDK_ROOT="$HOME/android-sdk"
+            mkdir -p "$SDK_ROOT/cmdline-tools"
+            curl -fsSL -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+            unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-unpack
+            mv /tmp/cmdline-unpack/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
+          fi
+          set +o pipefail
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          set -o pipefail
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0"
+          echo "sdk.dir=$SDK_ROOT" > packaging/android/local.properties
+
+          curl -fsSL -o /tmp/gradle-8.13.zip https://services.gradle.org/distributions/gradle-8.13-bin.zip
+          unzip -q /tmp/gradle-8.13.zip -d /tmp/gradle
+          echo "/tmp/gradle/gradle-8.13/bin" >> "$GITHUB_PATH"
       - name: Build Debug & Release Unsigned APKs
         run: |
-          sudo apt-get update && sudo apt-get install -y gradle || true
           cd packaging/android
-          gradle assembleDebug assembleRelease -PlisaVersionName=1.0.1 -PlisaVersionCode=2
+          gradle --no-daemon assembleDebug assembleRelease -PlisaVersionName=1.0.1 -PlisaVersionCode=2
           mkdir -p ../../dist
           cp app/build/outputs/apk/debug/app-debug.apk ../../dist/LISA-V1.0.1-debug.apk
           cp app/build/outputs/apk/release/app-release-unsigned.apk ../../dist/LISA-V1.0.1-release-unsigned.apk
@@ -73,3 +92,29 @@ jobs:
         with:
           name: LISA-V1.0.1-macOS
           path: dist/LISA-V1.0.1-macos.zip
+
+  publish-release:
+    needs: [build-windows, build-android, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt & publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" * --clobber
+          else
+            gh release create "$TAG" * \
+              --title "LISA ${TAG} (Windows · Android · macOS)" \
+              --notes "Multi-platform pre-release build for ${TAG} (Windows x64 .exe, Android Debug & Release-Unsigned APKs, macOS .app archive, and SHA256SUMS.txt)."
+          fi

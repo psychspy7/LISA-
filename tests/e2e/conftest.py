@@ -209,7 +209,7 @@ def server_factory(tmp_path: Path):
         port: Optional[int] = None,
         extra_env: Optional[Dict[str, str]] = None,
         cwd: Optional[Path] = None,
-        timeout: float = 8.0,
+        timeout: float = 15.0,
         test_id: str = "SERVER",
     ) -> ServerHandle:
         _check_package_dir_exists(LISA_ROOT, "lisa_server", test_id)

@@ -451,16 +451,15 @@
 
       const hasAnyNewSecret = Object.keys(secretFieldMap).some((id) => Boolean(val(id)));
       if (!AUTH_TOKEN || this._role !== 'owner') {
-        if (hasAnyNewSecret) {
-          this._setSettingsStatus('Click Owner (top-right) to unlock before saving API keys.', true);
+        if (hasAnyNewSecret || !closeDrawer) {
+          this._setSettingsStatus('Click Owner (top-right) to unlock before saving or testing backend settings.', true);
           const authModal = document.getElementById('auth-modal');
           if (authModal) authModal.classList.add('open');
           return false;
         }
-        if (closeDrawer) {
-          const settingsDrawer = document.getElementById('settings-drawer');
-          if (settingsDrawer) settingsDrawer.classList.remove('open');
-        }
+        this._setSettingsStatus(`Saved local preferences (Backend: ${BACKEND_URL}).`);
+        const settingsDrawer = document.getElementById('settings-drawer');
+        if (settingsDrawer) settingsDrawer.classList.remove('open');
         return false;
       }
 
