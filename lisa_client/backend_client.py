@@ -15,6 +15,7 @@ import threading
 from typing import Any
 from urllib.parse import urlparse
 
+from lisa_client import __version__
 from lisa_client.auth_store import AuthSessionStore
 from lisa_client.hardware.esp32_serial import ESP32SerialManager
 
@@ -138,7 +139,7 @@ class BackendBridge:
                         json.dumps(
                             {
                                 "type": "hello",
-                                "client_version": "1.0.0",
+                                "client_version": __version__,
                                 "capabilities": {
                                     "audio": True,
                                     "camera_consent": False,

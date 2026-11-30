@@ -118,7 +118,7 @@ def scan_dir_for_strings(root: Path, forbidden: Iterable[str]) -> List[Tuple[str
 
 def ws_hello(
     ws: WsClient,
-    client_version: str = "1.0.0",
+    client_version: str = "1.0.1",
     audio: bool = True,
     camera_consent: bool = False,
     esp32: bool = False,

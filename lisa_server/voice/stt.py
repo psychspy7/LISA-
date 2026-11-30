@@ -5,9 +5,8 @@ import io
 import logging
 import wave
 
-import httpx
-
 from lisa_protocol.config import AUDIO_SAMPLE_RATE
+from lisa_server.http_pool import get_http_client
 from lisa_server.voice.vad import _pcm16_rms_and_ms
 
 logger = logging.getLogger(__name__)
@@ -41,18 +40,19 @@ async def transcribe_pcm16(
         wav_bytes = _pcm16_to_wav(pcm_bytes)
         endpoint = f"https://api.cloudflare.com/client/v4/accounts/{cloudflare_account_id.strip()}/ai/run/@cf/openai/whisper"
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
-                resp = await client.post(
-                    endpoint,
-                    headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/octet-stream"},
-                    content=wav_bytes,
-                )
-                resp.raise_for_status()
-                data = resp.json()
-                result = data.get("result") if isinstance(data, dict) else {}
-                text = str((result or {}).get("text", "")).strip()
-                if text:
-                    return text
+            client = get_http_client()
+            resp = await client.post(
+                endpoint,
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/octet-stream"},
+                content=wav_bytes,
+                timeout=20.0,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            result = data.get("result") if isinstance(data, dict) else {}
+            text = str((result or {}).get("text", "")).strip()
+            if text:
+                return text
         except Exception as exc:
             logger.warning("Cloudflare STT failed (%s); falling back offline.", exc)
 
@@ -65,17 +65,18 @@ async def transcribe_pcm16(
         model = "whisper-large-v3-turbo" if prov == "groq" else "whisper-1"
         wav_bytes = _pcm16_to_wav(pcm_bytes)
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
-                resp = await client.post(
-                    endpoint,
-                    headers={"Authorization": f"Bearer {api_key}"},
-                    data={"model": model},
-                    files={"file": ("speech.wav", wav_bytes, "audio/wav")},
-                )
-                resp.raise_for_status()
-                text = str(resp.json().get("text", "")).strip()
-                if text:
-                    return text
+            client = get_http_client()
+            resp = await client.post(
+                endpoint,
+                headers={"Authorization": f"Bearer {api_key}"},
+                data={"model": model},
+                files={"file": ("speech.wav", wav_bytes, "audio/wav")},
+                timeout=20.0,
+            )
+            resp.raise_for_status()
+            text = str(resp.json().get("text", "")).strip()
+            if text:
+                return text
         except Exception as exc:
             logger.warning("STT provider %s failed (%s); falling back offline.", prov, exc)
 

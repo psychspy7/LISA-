@@ -248,7 +248,7 @@ def server_factory(tmp_path: Path):
         )
 
         base_url = f"http://127.0.0.1:{srv_port}"
-        http = HttpClient(base_url, timeout=5.0)
+        http = HttpClient(base_url, timeout=10.0)
         deadline = time.monotonic() + timeout
         ready = False
         last_err: Any = "timeout"

@@ -3,21 +3,21 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LISA V1.0 — KITTY CORP</title>
+  <title>LISA V1.0.1 — KITTY CORP</title>
   <link rel="icon" href="favicon.ico" type="image/x-icon">
   <link rel="stylesheet" href="css/stage.css">
 </head>
 <body>
   <div id="stage-shell">
-    <!-- Animated LISA V1.0 x KITTY CORP Flagship Boot Loading Screen -->
-    <div id="boot-splash" data-testid="boot-splash" class="boot-splash" role="status" aria-label="LISA V1.0 Loading">
+    <!-- Animated LISA V1.0.1 x KITTY CORP Flagship Boot Loading Screen -->
+    <div id="boot-splash" data-testid="boot-splash" class="boot-splash" role="status" aria-label="LISA V1.0.1 Loading">
       <div class="splash-aura-ring splash-ring-outer" aria-hidden="true"></div>
       <div class="splash-aura-ring splash-ring-inner" aria-hidden="true"></div>
       <div class="splash-card">
         <div class="splash-brand-row">
-          <img id="splash-emblem" src="assets/lisa-icon-256.png" alt="LISA V1.0 Emblem" class="splash-emblem">
+          <img id="splash-emblem" src="assets/lisa-icon-256.png" alt="LISA V1.0.1 Emblem" class="splash-emblem">
           <div class="splash-titles">
-            <span class="splash-kicker">KITTY CORP FLAGSHIP · V1.0</span>
+            <span class="splash-kicker">KITTY CORP FLAGSHIP · V1.0.1</span>
             <h1 class="splash-title">LISA <span>× KITTY AI</span></h1>
           </div>
         </div>
@@ -51,6 +51,7 @@
 
     <!-- Blurred atmospheric depth-of-field studio backdrop behind sharp character -->
     <div id="stage-bg" aria-hidden="true"></div>
+    <div id="stage-vignette" aria-hidden="true"></div>
 
     <div id="pixi-container"></div>
 
@@ -82,7 +83,7 @@
       <button id="ptt-btn" data-testid="ptt-btn" aria-label="Hold PTT" title="Hold for PTT">PTT</button>
       <button id="mic-btn" data-testid="mic-btn" aria-label="Mic Tap to talk" title="Tap to talk">Mic</button>
       <input id="chat-input" data-testid="chat-input" type="text" placeholder="Talk to LISA..." autocomplete="off">
-      <button id="stop-btn" data-testid="stop-btn" aria-label="Stop speaking">Stop</button>
+      <button id="stop-btn" class="idle-dim" data-testid="stop-btn" aria-label="Stop speaking">Stop</button>
       <button id="send-btn" data-testid="send-btn" aria-label="Send message">&gt;</button>
     </footer>
 
@@ -154,7 +155,8 @@
         </div>
         <div class="field-row">
           <label for="cfg-llm-model">AI Model</label>
-          <input id="cfg-llm-model" class="field-input" type="text" placeholder="@cf/meta/llama-3.3-70b-instruct-fp8-fast">
+          <input id="cfg-llm-model" class="field-input" type="text" list="llm-model-options" placeholder="@cf/meta/llama-3.3-70b-instruct-fp8-fast">
+          <datalist id="llm-model-options"></datalist>
         </div>
         <div class="field-row">
           <label for="cfg-llm-base-url">LLM Base URL</label>
@@ -225,7 +227,8 @@
         </div>
         <div class="field-row">
           <label for="cfg-tts-model">TTS Model</label>
-          <input id="cfg-tts-model" class="field-input" type="text" placeholder="tts-1 / eleven_turbo_v2_5">
+          <input id="cfg-tts-model" class="field-input" type="text" list="tts-model-options" placeholder="tts-1 / eleven_turbo_v2_5">
+          <datalist id="tts-model-options"></datalist>
         </div>
         <div class="field-row">
           <label for="cfg-tts-base-url">TTS Base URL</label>
@@ -267,6 +270,10 @@
       <div class="drawer-section">
         <div class="drawer-header" style="font-size:13px;">
           <span>Deliberate Memory</span>
+        </div>
+        <div id="memory-add-row" class="memory-add-row" style="display:none;">
+          <input id="memory-fact-input" class="field-input" type="text" placeholder="Add memory note..." autocomplete="off">
+          <button id="memory-add-btn" type="button" class="secondary-btn">Add</button>
         </div>
         <div id="memory-list">Owner login required to manage deliberate memories.</div>
       </div>

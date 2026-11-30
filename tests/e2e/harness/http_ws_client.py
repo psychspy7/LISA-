@@ -91,26 +91,37 @@ class HttpClient:
             method=method.upper(),
         )
         eff_timeout = self.timeout if timeout is None else float(timeout)
-        try:
-            with urllib.request.urlopen(req, timeout=eff_timeout, context=self._ssl_ctx) as resp:
-                return HttpResponse(
-                    status=int(resp.status),
-                    headers={k.lower(): v for k, v in resp.headers.items()},
-                    body=resp.read(),
-                    url=str(resp.geturl()),
-                )
-        except urllib.error.HTTPError as err:
-            body = b""
+        last_exc: Exception | None = None
+        for attempt in range(2):
             try:
-                body = err.read()
-            except Exception:
-                pass
-            return HttpResponse(
-                status=int(err.code),
-                headers={k.lower(): v for k, v in err.headers.items()} if err.headers else {},
-                body=body,
-                url=url,
-            )
+                with urllib.request.urlopen(req, timeout=eff_timeout, context=self._ssl_ctx) as resp:
+                    return HttpResponse(
+                        status=int(resp.status),
+                        headers={k.lower(): v for k, v in resp.headers.items()},
+                        body=resp.read(),
+                        url=str(resp.geturl()),
+                    )
+            except urllib.error.HTTPError as err:
+                body = b""
+                try:
+                    body = err.read()
+                except Exception:
+                    pass
+                return HttpResponse(
+                    status=int(err.code),
+                    headers={k.lower(): v for k, v in err.headers.items()} if err.headers else {},
+                    body=body,
+                    url=url,
+                )
+            except (ConnectionAbortedError, ConnectionResetError) as exc:
+                last_exc = exc
+                if attempt == 0:
+                    import time as _time
+                    _time.sleep(0.05)
+                    continue
+                raise
+        assert last_exc is not None
+        raise last_exc
 
     def get(
         self,

@@ -80,7 +80,7 @@ class LisaMainWindow(QMainWindow):
         token: str | None = None,
     ) -> None:
         super().__init__()
-        self.setWindowTitle("LISA V1.0 — KITTY CORP")
+        self.setWindowTitle("LISA V1.0.1 — KITTY CORP")
 
         ui_assets = Path(__file__).resolve().parent / "assets" / "lisa.ico"
         if ui_assets.is_file():
@@ -103,6 +103,7 @@ class LisaMainWindow(QMainWindow):
         settings = self.view.settings()
         settings.setAttribute(QWebEngineSettings.WebAttribute.WebGLEnabled, True)
         settings.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True)
+        settings.setAttribute(QWebEngineSettings.WebAttribute.LocalStorageEnabled, True)
         settings.setAttribute(QWebEngineSettings.WebAttribute.PlaybackRequiresUserGesture, False)
         self.setCentralWidget(self.view)
 

@@ -9,6 +9,8 @@
   let WS_URL = cfg.wsUrl || BACKEND_URL.replace(/^http/, 'ws') + '/ws/v1/dialog';
   let AUTH_TOKEN = cfg.token || null;
 
+  const UI_PREFS_KEY = 'lisa_ui_prefs_v1';
+
   const LisaUI = {
     _ws: null,
     _wsReady: false,
@@ -24,15 +26,55 @@
     _micProc: null,
     _micActive: false,
     _hasBackendCfg: Boolean(cfg.backendUrl || cfg.wsUrl || cfg.token),
+    _splashKeyHandler: null,
+
+    _loadUiPrefs() {
+      try {
+        const raw = global.localStorage && global.localStorage.getItem(UI_PREFS_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch (_err) {
+        return {};
+      }
+    },
+
+    _saveUiPrefs(patch) {
+      try {
+        if (!global.localStorage) return;
+        const next = { ...this._loadUiPrefs(), ...(patch || {}) };
+        global.localStorage.setItem(UI_PREFS_KEY, JSON.stringify(next));
+      } catch (_err) {}
+    },
+
+    _syncStopButton(active) {
+      const stopBtn = document.getElementById('stop-btn');
+      if (stopBtn) stopBtn.classList.toggle('idle-dim', !active);
+    },
+
+    _syncConnLabel() {
+      const label = document.getElementById('conn-label');
+      if (!label) return;
+      if (!this._wsReady) {
+        label.textContent = 'Offline';
+      } else {
+        label.textContent = this._role === 'owner' ? 'Owner · Connected' : 'Connected';
+      }
+    },
 
     async start() {
       this._initBootSplash();
+      const prefs = this._loadUiPrefs();
+      if (!this._hasBackendCfg && prefs.backendUrl && typeof prefs.backendUrl === 'string') {
+        this.refreshConfig({ backendUrl: prefs.backendUrl }, false);
+      }
       this.refreshConfig(global.__LISA_CONFIG__, false);
       this._bindDOM();
 
       if (global.AudioPlayer) {
         global.AudioPlayer.init({
           onSpeakingChange: (speaking) => {
+            this._syncStopButton(speaking);
             if (speaking) {
               global.AvatarEngine.setState('speaking');
             } else {
@@ -66,7 +108,29 @@
         });
       }
 
+      if (Number.isFinite(Number(prefs.volume))) {
+        const vol = Math.max(0, Math.min(100, Number(prefs.volume)));
+        const volEl = document.getElementById('volume-slider');
+        if (volEl) volEl.value = String(vol);
+        if (global.AudioPlayer) global.AudioPlayer.setVolume(vol);
+      }
+      if (Number.isFinite(Number(prefs.bgBlur))) {
+        const blurPx = Math.max(0, Math.min(40, Number(prefs.bgBlur)));
+        const blurEl = document.getElementById('cfg-bg-blur');
+        if (blurEl) blurEl.value = String(blurPx);
+        document.documentElement.style.setProperty('--bg-blur', `${blurPx}px`);
+      }
+
       if (global.AvatarEngine) {
+        if (prefs.outfit === 'classic' || prefs.outfit === 'dress') {
+          const outfitEl = document.getElementById('cfg-outfit');
+          if (outfitEl) outfitEl.value = prefs.outfit;
+          global.AvatarEngine.setOutfit(prefs.outfit);
+        }
+        if (Number.isFinite(Number(prefs.userZoom))) {
+          global.AvatarEngine.setUserZoom(Number(prefs.userZoom));
+          this._updateZoomLabel();
+        }
         // Defer WebGL/Canvas init by one tick so document.readyState reaches 'complete' immediately
         setTimeout(() => {
           global.AvatarEngine.init(document.getElementById('pixi-container'), 'assets/lisa/rig.json');
@@ -113,16 +177,24 @@
       if (skipBtn) {
         skipBtn.addEventListener('click', () => this.dismissSplash(), { once: true });
       }
+      if (!holdSplash) {
+        this._splashKeyHandler = (e) => {
+          if (e.key === 'Escape' || e.key === 'Enter') {
+            this.dismissSplash();
+          }
+        };
+        document.addEventListener('keydown', this._splashKeyHandler);
+      }
 
       let pct = 28;
       const timer = global.setInterval(() => {
         const avatarReady = Boolean(global.AvatarEngine && global.AvatarEngine.getDebugState().frameCount >= 4);
-        pct = Math.min(avatarReady ? 94 : 78, pct + (avatarReady ? 14 : 7));
+        pct = Math.min(avatarReady ? 94 : 78, pct + (avatarReady ? 16 : 8));
         if (bar) bar.style.width = `${pct}%`;
         if (status && avatarReady) {
           status.textContent = 'KITTY CORP neural stage ready — entering…';
         }
-      }, 280);
+      }, 240);
 
       const finish = () => {
         global.clearInterval(timer);
@@ -133,7 +205,7 @@
       if (video) {
         if (holdSplash) video.loop = true;
         video.addEventListener('ended', finish, { once: true });
-        video.addEventListener('error', () => global.setTimeout(finish, 1200), { once: true });
+        video.addEventListener('error', () => global.setTimeout(finish, 900), { once: true });
         try {
           const p = video.play();
           if (p && typeof p.catch === 'function') p.catch(() => {});
@@ -142,7 +214,7 @@
 
       // Safety cap so stage always opens promptly even if autoplay is stalled or video is long
       if (!holdSplash) {
-        this._splashMaxTimer = global.setTimeout(finish, 4600);
+        this._splashMaxTimer = global.setTimeout(finish, 3800);
       }
     },
 
@@ -150,6 +222,10 @@
       if (this._splashMaxTimer) {
         global.clearTimeout(this._splashMaxTimer);
         this._splashMaxTimer = null;
+      }
+      if (this._splashKeyHandler) {
+        document.removeEventListener('keydown', this._splashKeyHandler);
+        this._splashKeyHandler = null;
       }
       const splash = document.getElementById('boot-splash');
       if (!splash || splash.classList.contains('is-hidden')) return;
@@ -237,15 +313,120 @@
           }
         }
         await this._refreshKittyStatus();
+        await this._hydrateMemories();
       } catch (_err) {
         // ignore network issues while offline
       }
+    },
+
+    async _loadModelCatalog() {
+      try {
+        const resp = await fetch(`${BACKEND_URL}/api/v1/models`);
+        if (!resp.ok) return;
+        const cat = await resp.json();
+        const fillList = (listId, items) => {
+          const dl = document.getElementById(listId);
+          if (!dl || !Array.isArray(items)) return;
+          dl.textContent = '';
+          for (const item of items) {
+            if (!item || !item.id) continue;
+            const opt = document.createElement('option');
+            opt.value = String(item.id);
+            opt.label = item.label ? `${item.label} (${item.provider || ''})` : String(item.id);
+            dl.appendChild(opt);
+          }
+        };
+        fillList('llm-model-options', cat.llm);
+        fillList('tts-model-options', cat.tts);
+      } catch (_err) {}
+    },
+
+    async _hydrateMemories() {
+      const listEl = document.getElementById('memory-list');
+      const addRow = document.getElementById('memory-add-row');
+      if (!listEl) return;
+      if (!AUTH_TOKEN || this._role !== 'owner') {
+        if (addRow) addRow.style.display = 'none';
+        listEl.textContent = 'Owner login required to manage deliberate memories.';
+        return;
+      }
+      if (addRow) addRow.style.display = 'flex';
+      try {
+        const resp = await fetch(`${BACKEND_URL}/api/v1/memory`, {
+          headers: { Authorization: `Bearer ${AUTH_TOKEN}` },
+        });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const items = Array.isArray(data.items) ? data.items : [];
+        listEl.textContent = '';
+        if (items.length === 0) {
+          listEl.textContent = 'No deliberate memories saved yet.';
+          return;
+        }
+        for (const item of items) {
+          const row = document.createElement('div');
+          row.className = 'memory-item';
+          const span = document.createElement('span');
+          span.className = 'memory-item-text';
+          span.textContent = String(item.fact || '');
+          span.title = String(item.fact || '');
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'memory-del-btn';
+          delBtn.setAttribute('aria-label', 'Delete memory');
+          delBtn.textContent = '×';
+          delBtn.addEventListener('click', () => this._deleteMemory(item.id));
+          row.appendChild(span);
+          row.appendChild(delBtn);
+          listEl.appendChild(row);
+        }
+      } catch (_err) {}
+    },
+
+    async _addMemory() {
+      const inp = document.getElementById('memory-fact-input');
+      if (!inp || !AUTH_TOKEN || this._role !== 'owner') return;
+      const fact = inp.value.trim();
+      if (!fact) return;
+      try {
+        const resp = await fetch(`${BACKEND_URL}/api/v1/memory`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${AUTH_TOKEN}`,
+          },
+          body: JSON.stringify({ fact, category: 'note' }),
+        });
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({}));
+          throw new Error(err.detail || `HTTP ${resp.status}`);
+        }
+        inp.value = '';
+        this._setSettingsStatus('Memory saved.');
+        await this._hydrateMemories();
+      } catch (err) {
+        this._setSettingsStatus(`Could not save memory (${err.message || err})`, true);
+      }
+    },
+
+    async _deleteMemory(itemId) {
+      if (!itemId || !AUTH_TOKEN || this._role !== 'owner') return;
+      try {
+        const resp = await fetch(`${BACKEND_URL}/api/v1/memory/${encodeURIComponent(String(itemId))}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${AUTH_TOKEN}` },
+        });
+        if (resp.ok) {
+          await this._hydrateMemories();
+        }
+      } catch (_err) {}
     },
 
     async _saveSettingsToBackend(closeDrawer = false) {
       const urlInput = document.getElementById('cfg-backend-url');
       if (urlInput && urlInput.value.trim()) {
         const nextBase = urlInput.value.trim().replace(/\/+$/, '');
+        this._saveUiPrefs({ backendUrl: nextBase });
         if (nextBase !== BACKEND_URL) {
           BACKEND_URL = nextBase;
           WS_URL = BACKEND_URL.replace(/^http/, 'ws') + '/ws/v1/dialog';
@@ -388,7 +569,8 @@
       if (zoomInBtn) {
         zoomInBtn.addEventListener('click', () => {
           if (global.AvatarEngine && global.AvatarEngine.zoomIn) {
-            global.AvatarEngine.zoomIn(0.15);
+            const z = global.AvatarEngine.zoomIn(0.15);
+            this._saveUiPrefs({ userZoom: z });
             this._updateZoomLabel();
           }
         });
@@ -396,7 +578,8 @@
       if (zoomOutBtn) {
         zoomOutBtn.addEventListener('click', () => {
           if (global.AvatarEngine && global.AvatarEngine.zoomOut) {
-            global.AvatarEngine.zoomOut(0.15);
+            const z = global.AvatarEngine.zoomOut(0.15);
+            this._saveUiPrefs({ userZoom: z });
             this._updateZoomLabel();
           }
         });
@@ -404,7 +587,8 @@
       if (zoomResetBtn) {
         zoomResetBtn.addEventListener('click', () => {
           if (global.AvatarEngine && global.AvatarEngine.resetZoom) {
-            global.AvatarEngine.resetZoom();
+            const z = global.AvatarEngine.resetZoom();
+            this._saveUiPrefs({ userZoom: z });
             this._updateZoomLabel();
           }
         });
@@ -415,8 +599,8 @@
           (e) => {
             if (!global.AvatarEngine || !global.AvatarEngine.zoomIn) return;
             e.preventDefault();
-            if (e.deltaY < 0) global.AvatarEngine.zoomIn(0.08);
-            else global.AvatarEngine.zoomOut(0.08);
+            const z = e.deltaY < 0 ? global.AvatarEngine.zoomIn(0.08) : global.AvatarEngine.zoomOut(0.08);
+            this._saveUiPrefs({ userZoom: z });
             this._updateZoomLabel();
           },
           { passive: false }
@@ -439,16 +623,16 @@
         });
       }
 
-      // Hold-for-PTT (ignores micro-taps under 150ms)
+      // Hold-for-PTT (ignores micro-taps under 150ms; supports mouse + mobile touch)
       if (pttBtn) {
-        pttBtn.addEventListener('mousedown', () => {
+        const startPtt = () => {
           clearTimeout(this._pttTimer);
           this._pttHolding = false;
           this._pttTimer = setTimeout(() => {
             this._pttHolding = true;
             this._setMicListening(true);
           }, 150);
-        });
+        };
         const releasePtt = () => {
           clearTimeout(this._pttTimer);
           if (this._pttHolding || global.AvatarEngine.getDebugState().state === 'listening') {
@@ -456,16 +640,22 @@
             this._setMicListening(false);
           }
         };
+        pttBtn.addEventListener('mousedown', startPtt);
         pttBtn.addEventListener('mouseup', releasePtt);
         pttBtn.addEventListener('mouseleave', releasePtt);
+        pttBtn.addEventListener('touchstart', (e) => { e.preventDefault(); startPtt(); }, { passive: false });
+        pttBtn.addEventListener('touchend', (e) => { e.preventDefault(); releasePtt(); }, { passive: false });
+        pttBtn.addEventListener('touchcancel', releasePtt);
       }
 
       // Stop / barge-in button
       if (stopBtn) {
         stopBtn.addEventListener('click', () => {
+          this._activeTurnId = null;
           if (global.AudioPlayer) global.AudioPlayer.flush();
           this._sendWs({ type: 'interrupt' });
           this.setThinking(false);
+          this._syncStopButton(false);
           if (global.AvatarEngine) global.AvatarEngine.setState('idle');
         });
       }
@@ -485,7 +675,9 @@
           settingsDrawer.classList.toggle('open');
           if (settingsDrawer.classList.contains('open')) {
             this._setSettingsStatus('');
+            this._loadModelCatalog();
             this._hydrateOwnerSettings();
+            this._hydrateMemories();
           }
         });
       }
@@ -496,20 +688,34 @@
         volumeSlider.addEventListener('input', () => {
           const clamped = Math.max(0, Math.min(100, Number(volumeSlider.value) || 0));
           volumeSlider.value = String(clamped);
+          this._saveUiPrefs({ volume: clamped });
           if (global.AudioPlayer) global.AudioPlayer.setVolume(clamped);
         });
       }
       if (bgBlurSlider) {
         bgBlurSlider.addEventListener('input', () => {
           const px = Math.max(0, Math.min(40, Number(bgBlurSlider.value) || 0));
+          this._saveUiPrefs({ bgBlur: px });
           document.documentElement.style.setProperty('--bg-blur', `${px}px`);
         });
       }
       const outfitSel = document.getElementById('cfg-outfit');
       if (outfitSel) {
         outfitSel.addEventListener('change', () => {
+          this._saveUiPrefs({ outfit: outfitSel.value });
           if (global.AvatarEngine && typeof global.AvatarEngine.setOutfit === 'function') {
             global.AvatarEngine.setOutfit(outfitSel.value);
+          }
+        });
+      }
+      const memAddBtn = document.getElementById('memory-add-btn');
+      const memInput = document.getElementById('memory-fact-input');
+      if (memAddBtn) memAddBtn.addEventListener('click', () => this._addMemory());
+      if (memInput) {
+        memInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            this._addMemory();
           }
         });
       }
@@ -680,6 +886,23 @@
       if (authCancel && authModal) {
         authCancel.addEventListener('click', () => authModal.classList.remove('open'));
       }
+      const authPassEl = document.getElementById('auth-passcode');
+      if (authPassEl && authSubmit) {
+        authPassEl.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            authSubmit.click();
+          }
+        });
+      }
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (authModal && authModal.classList.contains('open')) {
+          authModal.classList.remove('open');
+        } else if (settingsDrawer && settingsDrawer.classList.contains('open')) {
+          settingsDrawer.classList.remove('open');
+        }
+      });
       if (authSubmit) {
         authSubmit.addEventListener('click', async () => {
           const passEl = document.getElementById('auth-passcode');
@@ -866,6 +1089,7 @@
     setThinking(on) {
       const el = document.getElementById('thinking-indicator');
       if (el) el.classList.toggle('visible', Boolean(on));
+      this._syncStopButton(Boolean(on) || Boolean(global.AudioPlayer && global.AudioPlayer.isPlaying()));
       if (global.AvatarEngine) {
         const cur = global.AvatarEngine.getDebugState().state;
         if (on) {
@@ -912,45 +1136,63 @@
 
     _reconnectWs(explicit = true) {
       if (explicit) this._hasBackendCfg = true;
-      if (this._ws) {
-        try { this._ws.close(); } catch (_e) {}
+      this._wsGen = (this._wsGen || 0) + 1;
+      if (this._wsReconnectTimer) {
+        clearTimeout(this._wsReconnectTimer);
+        this._wsReconnectTimer = null;
       }
+      if (this._ws) {
+        const old = this._ws;
+        old.onopen = null;
+        old.onmessage = null;
+        old.onerror = null;
+        old.onclose = null;
+        try { old.close(); } catch (_e) {}
+        this._ws = null;
+      }
+      this._wsReady = false;
       this._connectWsWithBackoff(500);
     },
 
     async _connectWsWithBackoff(delayMs) {
+      const gen = (this._wsGen = this._wsGen || 1);
       const dot = document.getElementById('status-dot');
       const label = document.getElementById('conn-label');
       const tok = this._hasBackendCfg ? await this._ensureToken() : AUTH_TOKEN;
+      if (gen !== this._wsGen) return;
       const url = tok ? `${WS_URL}?token=${encodeURIComponent(tok)}` : WS_URL;
 
       let socket;
       try {
         socket = new WebSocket(url);
       } catch (_err) {
+        if (gen !== this._wsGen) return;
         if (dot) dot.className = 'status-dot offline';
         if (label) label.textContent = 'Offline';
         if (global.AvatarEngine && !global.AvatarEngine.getDebugState().error) {
           global.AvatarEngine.setState('offline');
         }
-        setTimeout(() => this._connectWsWithBackoff(Math.min(15000, delayMs * 2)), delayMs);
+        this._wsReconnectTimer = setTimeout(() => this._connectWsWithBackoff(Math.min(15000, delayMs * 2)), delayMs);
         return;
       }
 
       this._ws = socket;
       socket.onopen = () => {
+        if (gen !== this._wsGen) return;
         this._wsReady = true;
         if (dot) dot.className = 'status-dot online';
-        if (label) label.textContent = 'Connected';
+        this._syncConnLabel();
         if (global.AvatarEngine) global.AvatarEngine.setState('idle');
         this._sendWs({
           type: 'hello',
-          client_version: '1.0.0',
+          client_version: '1.0.1',
           capabilities: { audio: true, camera_consent: false, esp32: false },
         });
+        this._loadModelCatalog();
       };
 
       socket.onmessage = (evt) => {
+        if (gen !== this._wsGen) return;
         try {
           const msg = JSON.parse(evt.data);
           this._handleServerMsg(msg);
@@ -958,13 +1200,14 @@
       };
 
       socket.onclose = (ev) => {
+        if (gen !== this._wsGen) return;
         this._wsReady = false;
         if (ev && ev.code === 4401) {
           AUTH_TOKEN = null;
         }
         if (dot) dot.className = 'status-dot offline';
-        if (label) label.textContent = 'Offline';
-        setTimeout(() => this._connectWsWithBackoff(Math.min(15000, delayMs * 2)), delayMs);
+        this._syncConnLabel();
+        this._wsReconnectTimer = setTimeout(() => this._connectWsWithBackoff(Math.min(15000, delayMs * 2)), delayMs);
       };
 
       socket.onerror = () => {
@@ -976,6 +1219,7 @@
       switch (msg.type) {
         case 'ready':
           this._role = msg.role || 'visitor';
+          this._syncConnLabel();
           break;
         case 'filler':
           this._activeTurnId = msg.turn_id;

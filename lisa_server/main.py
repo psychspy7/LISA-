@@ -65,6 +65,7 @@ from lisa_server.brain.kitty_corp import CORP_FACTS
 from lisa_server.brain.mind import CompanionMind
 from lisa_server.brain.registry import get_model_catalog
 from lisa_server.config import ServerStateConfig
+from lisa_server.http_pool import close_http_client
 from lisa_server.memory.store import MemoryStore
 from lisa_server.proactive.scheduler import ProactiveScheduler
 from lisa_server.vision.vlm import MAX_VLM_FRAME_BYTES, validate_jpeg_frame
@@ -130,6 +131,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         target_dir = data_dir or Path(os.environ.get("LISA_DATA_DIR") or (Path.home() / ".lisa_server"))
         _RUNTIME = AppRuntime(target_dir)
         yield
+        await close_http_client()
         if _RUNTIME is not None:
             _RUNTIME.close()
             _RUNTIME = None
@@ -520,34 +522,37 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             await _send_model(WsAiBegin(turn_id=res.turn_id, proactive=is_proactive))
             await asyncio.sleep(0)
 
-            el_key = (
-                rt.cfg.server.elevenlabs_api_key.get_secret_value()
-                if rt.cfg.server.elevenlabs_api_key
-                else ""
-            )
-
-            for idx, seg in enumerate(res.segments):
-                await _send_model(
-                    WsAiChunk(
-                        turn_id=res.turn_id,
-                        text=seg.text + (" " if idx + 1 < len(res.segments) else ""),
-                        emotion=seg.emotion,
-                        gesture=seg.gesture,
+            tts_tasks = [
+                asyncio.create_task(_synth_for_runtime(rt, seg.text, seg.emotion))
+                for seg in res.segments
+            ]
+            try:
+                for idx, (seg, tts_task) in enumerate(zip(res.segments, tts_tasks)):
+                    await _send_model(
+                        WsAiChunk(
+                            turn_id=res.turn_id,
+                            text=seg.text + (" " if idx + 1 < len(res.segments) else ""),
+                            emotion=seg.emotion,
+                            gesture=seg.gesture,
+                        )
                     )
-                )
-                wav_b64, audio_fmt = await _synth_for_runtime(rt, seg.text, seg.emotion)
-                await _send_model(
-                    WsTtsAudio(
-                        turn_id=res.turn_id,
-                        sentence_id=idx,
-                        audio_b64=wav_b64,
-                        format=audio_fmt,  # type: ignore[arg-type]
-                        emotion=seg.emotion,
-                        pause_after_ms=160,
+                    wav_b64, audio_fmt = await tts_task
+                    await _send_model(
+                        WsTtsAudio(
+                            turn_id=res.turn_id,
+                            sentence_id=idx,
+                            audio_b64=wav_b64,
+                            format=audio_fmt,  # type: ignore[arg-type]
+                            emotion=seg.emotion,
+                            pause_after_ms=160,
+                        )
                     )
-                )
-                sess_state["spoken_partial"] = (sess_state["spoken_partial"] + " " + seg.text).strip()
-                await asyncio.sleep(0)
+                    sess_state["spoken_partial"] = (sess_state["spoken_partial"] + " " + seg.text).strip()
+                    await asyncio.sleep(0)
+            finally:
+                for t in tts_tasks:
+                    if not t.done():
+                        t.cancel()
 
             # Hardware commands strictly restricted to live, non-revoked Owner tokens
             if not is_proactive and _effective_role() == "owner":
@@ -597,9 +602,9 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                         sess_state["spoken_partial"] = ptext
                         await _send_model(WsAiBegin(turn_id=tid, proactive=True))
                         await _send_model(WsAiChunk(turn_id=tid, text=ptext, emotion=pemo, gesture=pgest))
-                        wav_b64 = await synthesize_wav_b64(ptext, emotion=pemo, provider=rt.cfg.server.tts_provider)
+                        wav_b64, audio_fmt = await _synth_for_runtime(rt, ptext, pemo)
                         await _send_model(
-                            WsTtsAudio(turn_id=tid, sentence_id=0, audio_b64=wav_b64, format="wav", emotion=pemo)
+                            WsTtsAudio(turn_id=tid, sentence_id=0, audio_b64=wav_b64, format=audio_fmt, emotion=pemo)  # type: ignore[arg-type]
                         )
                         await _send_model(
                             WsAiEnd(turn_id=tid, full_text=ptext, emotion=pemo, gesture=pgest, interrupted=False)

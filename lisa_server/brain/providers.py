@@ -7,6 +7,8 @@ from typing import Any
 
 import httpx
 
+from lisa_server.http_pool import get_http_client
+
 logger = logging.getLogger(__name__)
 
 
@@ -54,20 +56,20 @@ async def call_llm_provider(
                 "max_tokens": 360,
                 "stream": False,
             }
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                resp = await client.post(endpoint, headers=headers, json=payload)
-                resp.raise_for_status()
-                data = resp.json()
-                return str(data["choices"][0]["message"]["content"]).strip()
+            client = get_http_client()
+            resp = await client.post(endpoint, headers=headers, json=payload, timeout=timeout)
+            resp.raise_for_status()
+            data = resp.json()
+            return str(data["choices"][0]["message"]["content"]).strip()
 
         if prov == "ollama":
             endpoint = f"{ollama_url.rstrip('/')}/api/chat"
             payload = {"model": model or "llama3.2", "messages": messages, "stream": False}
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                resp = await client.post(endpoint, json=payload)
-                resp.raise_for_status()
-                data = resp.json()
-                return str(data.get("message", {}).get("content", "")).strip() or None
+            client = get_http_client()
+            resp = await client.post(endpoint, json=payload, timeout=timeout)
+            resp.raise_for_status()
+            data = resp.json()
+            return str(data.get("message", {}).get("content", "")).strip() or None
 
         if prov == "gemini" and api_key:
             mdl = model or "gemini-2.0-flash"
@@ -83,12 +85,12 @@ async def call_llm_provider(
                 "contents": contents,
                 "generationConfig": {"maxOutputTokens": 512},
             }
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                resp = await client.post(endpoint, headers={"x-goog-api-key": api_key}, json=payload)
-                resp.raise_for_status()
-                data = resp.json()
-                parts = data["candidates"][0]["content"]["parts"]
-                return "".join(p.get("text", "") for p in parts if not p.get("thought")).strip() or None
+            client = get_http_client()
+            resp = await client.post(endpoint, headers={"x-goog-api-key": api_key}, json=payload, timeout=timeout)
+            resp.raise_for_status()
+            data = resp.json()
+            parts = data["candidates"][0]["content"]["parts"]
+            return "".join(p.get("text", "") for p in parts if not p.get("thought")).strip() or None
 
     except Exception as exc:
         logger.warning("Upstream LLM provider %r failed (%s); using offline LISA brain.", prov, exc)

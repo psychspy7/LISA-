@@ -1,18 +1,18 @@
 <div align="center">
 
-<img src="assets/readme/hero-banner.svg" alt="LISA V1.0 — KITTY CORP · KITTY LABS" width="100%"/>
+<img src="assets/readme/hero-banner.svg" alt="LISA V1.0.1 — KITTY CORP · KITTY LABS" width="100%"/>
 
 <br/><br/>
 
 <a href="docs/LISA-V1.0-Architecture.pdf"><img src="https://img.shields.io/badge/Architecture-PDF%20Blueprint-a61e3f?style=for-the-badge&logo=adobeacrobatreader&logoColor=white" alt="Architecture PDF"/></a>
 <a href="docs/notices/KC-NOT-2026-003.md"><img src="https://img.shields.io/badge/Notice-KC--NOT--2026--003-1b0a12?style=for-the-badge&logo=readthedocs&logoColor=f2c499" alt="Official Notice"/></a>
-<img src="https://img.shields.io/badge/Status-Active%20Development%20(Pre--Release)-6b1028?style=for-the-badge" alt="Status"/>
+<img src="https://img.shields.io/badge/Status-Active%20Development%20(Pre--Release%20%C2%B7%20v1.0.1)-6b1028?style=for-the-badge" alt="Status"/>
 <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20macOS-08060a?style=for-the-badge&logo=windows&logoColor=white" alt="Platforms"/>
 <img src="https://img.shields.io/badge/Voice-GPT--SoVITS%20%7C%20Cloud%20%7C%20SAPI5-8b1232?style=for-the-badge&logo=waveform&logoColor=white" alt="Voice"/>
 
 <br/><br/>
 
-<img src="assets/readme/stickers.svg" alt="LISA V1.0 Feature Stickers" width="100%"/>
+<img src="assets/readme/stickers.svg" alt="LISA V1.0.1 Feature Stickers" width="100%"/>
 
 </div>
 
@@ -39,7 +39,7 @@
 
 ```mermaid
 flowchart TB
-    subgraph Clients["LISA V1.0 Clients (Windows .exe · Android .apk · macOS .app · Web)"]
+    subgraph Clients["LISA V1.0.1 Clients (Windows .exe · Android .apk · macOS .app · Web)"]
         Splash["Animated Kitty Corp Intro Video + Flagship Crest"]
         Stage["PixiJS 8 2.5D Stage (12x16 Mesh + Parallax + A/I/U/E/O Lip-Sync)"]
         Splash --> Stage
@@ -82,13 +82,13 @@ uv sync --extra dev
 ### Build Windows Standalone `.exe`
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1
-# Output: dist\LISA-V1.0-win64.exe
+# Output: dist\LISA-V1.0.1-win64.exe
 ```
 
 ### Build Android `.apk`
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build_android.ps1
-# Output: dist\LISA-V1.0.0-debug.apk  (pass -Release for unsigned release APK)
+# Output: dist\LISA-V1.0.1-debug.apk  (pass -Release for unsigned release APK)
 ```
 
 ### Build macOS `.app`
@@ -134,7 +134,7 @@ Restart or query `GET /api/v1/models` to expose newly added models automatically
 - Third-party technologies and APIs, where used, remain subject to their respective licences and terms. No patents, registrations, certifications, trademarks, or statutory IP protections are claimed.
 
 <div align="center">
-  <img src="assets/icon/lisa-v1-128.png" width="64" height="64" alt="LISA V1.0 Crest"/><br/>
+  <img src="assets/icon/lisa-v1-128.png" width="64" height="64" alt="LISA V1.0.1 Crest"/><br/>
   <strong>KITTY CORP · KITTY LABS · LISA (Ref: KC-NOT-2026-003)</strong><br/>
   <sub>Support: support@thekittycorp.com · Virat Anand (Founder & CEO) & Aman (Co-Founder & CTO)</sub>
 </div>

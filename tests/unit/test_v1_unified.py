@@ -1,4 +1,4 @@
-"""Unit & integration tests for LISA V1.0 unified KITTY AI backend, registry, icons, and PDF."""
+"""Unit & integration tests for LISA V1.0.1 unified KITTY AI backend, registry, icons, and PDF."""
 from __future__ import annotations
 
 import json
@@ -40,15 +40,21 @@ def test_kitty_corp_context_helper() -> None:
     assert any(l["name"] == "Aman" for l in CORP_FACTS["leadership"])
 
 
-def test_unified_server_routes_and_kitty_sse(tmp_path: Path) -> None:
+def test_unified_server_routes_and_kitty_sse(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("LISA_PROACTIVE_NORMAL_SEC", "0.2")
     app = create_app(data_dir=tmp_path)
     with TestClient(app) as client:
         h = client.get("/api/health")
         assert h.status_code == 200
-        assert h.json()["version"] == "1.0.0"
+        assert h.json()["version"] == "1.0.1"
+
+        h1 = client.get("/api/v1/health")
+        assert h1.status_code == 200
+        assert h1.json()["version"] == "1.0.1"
 
         models = client.get("/api/v1/models")
         assert models.status_code == 200
+        assert models.json()["version"] == "1.0.1"
         assert len(models.json()["llm"]) >= 8
 
         corp = client.get("/api/v1/corp")
@@ -60,6 +66,22 @@ def test_unified_server_routes_and_kitty_sse(tmp_path: Path) -> None:
         assert "text/event-stream" in sse.headers.get("content-type", "")
         assert '"type": "token"' in sse.text
         assert '"type": "done"' in sse.text
+
+        # Verify proactive loop emits full ai_begin + tts_audio + ai_end without error
+        tok = client.post("/api/v1/auth/login", json={"role": "visitor"}).json()["token"]
+        with client.websocket_connect(f"/ws/v1/dialog?token={tok}") as ws:
+            ws.send_json({"type": "hello", "client_version": "1.0.1", "capabilities": {}})
+            assert ws.receive_json()["type"] == "ready"
+            ws.send_json({"type": "speech_done", "turn_id": "seed"})
+            pro_types: list[str] = []
+            for _ in range(6):
+                msg = ws.receive_json()
+                pro_types.append(msg["type"])
+                if msg["type"] == "ai_end":
+                    break
+            assert "ai_begin" in pro_types
+            assert "tts_audio" in pro_types
+            assert "ai_end" in pro_types
 
 
 def test_flagship_v1_icons_pdf_and_worker_assets() -> None:

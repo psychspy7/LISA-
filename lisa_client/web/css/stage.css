@@ -153,6 +153,7 @@ html, body {
   padding: 5px 9px;
   font-size: 13px;
   cursor: pointer;
+  touch-action: manipulation;
   transition: background 0.18s ease, border-color 0.18s ease;
 }
 .hud-btn:hover {
@@ -246,6 +247,7 @@ html, body {
   font-size: 14px;
   cursor: pointer;
   flex-shrink: 0;
+  touch-action: manipulation;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -287,9 +289,11 @@ html, body {
   padding: 7px 14px;
   cursor: pointer;
   flex-shrink: 0;
+  touch-action: manipulation;
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  transition: opacity 0.18s ease, background 0.18s ease;
 }
 #stop-btn.idle-dim {
   opacity: 0.45;
@@ -370,14 +374,53 @@ html, body {
   min-height: 16px;
 }
 
+.memory-add-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.memory-add-row .field-input {
+  flex: 1;
+  width: auto;
+}
 #memory-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 120px;
+  max-height: 140px;
   overflow-y: auto;
   font-size: 12px;
   color: var(--text-muted);
+}
+.memory-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  color: var(--text-primary);
+}
+.memory-item-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.memory-del-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #e37995;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 4px;
+}
+.memory-del-btn:hover {
+  color: #ff9cb5;
 }
 
 #auth-modal {
@@ -440,7 +483,7 @@ textarea.field-input {
   font-family: inherit;
 }
 
-/* Flagship LISA V1.0 x KITTY CORP Animated Boot Splash */
+/* Flagship LISA V1.0.1 x KITTY CORP Animated Boot Splash */
 .boot-splash {
   position: fixed;
   inset: 0;
@@ -606,4 +649,40 @@ textarea.field-input {
 @keyframes splashCardEnter {
   from { opacity: 0; transform: translateY(14px) scale(0.97); }
   to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (max-width: 600px) {
+  .zoom-controls {
+    top: 10px;
+    left: 10px;
+    padding: 4px 5px;
+  }
+  #top-hud {
+    top: 10px;
+    right: 10px;
+    padding: 5px 9px;
+    gap: 5px;
+  }
+  #conn-label {
+    display: none;
+  }
+  #bottom-dock {
+    bottom: 10px;
+    width: calc(100vw - 16px);
+    gap: 5px;
+    padding: 6px 8px;
+  }
+  #subtitle-pill {
+    bottom: 72px;
+    max-width: 92vw;
+    font-size: 14px;
+    padding: 8px 14px;
+  }
+  #settings-drawer {
+    top: 56px;
+    right: 8px;
+    left: 8px;
+    width: auto;
+    max-height: calc(100vh - 80px);
+  }
 }

@@ -11,8 +11,8 @@ android {
         applicationId = "com.kittycorp.lisa"
         minSdk = 26
         targetSdk = 35
-        versionCode = providers.gradleProperty("lisaVersionCode").orElse("1").get().toInt()
-        versionName = providers.gradleProperty("lisaVersionName").orElse("1.0.0").get()
+        versionCode = providers.gradleProperty("lisaVersionCode").orElse("2").get().toInt()
+        versionName = providers.gradleProperty("lisaVersionName").orElse("1.0.1").get()
     }
 
     buildTypes {

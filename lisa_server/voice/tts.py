@@ -17,8 +17,7 @@ import tempfile
 import uuid
 import wave
 
-import httpx
-
+from lisa_server.http_pool import get_http_client
 from lisa_server.voice.amika_voice import DEFAULT_GPT_SOVITS_CHARACTER, format_amika_tts_text
 
 logger = logging.getLogger(__name__)
@@ -88,6 +87,7 @@ def _synth_sapi5_wav(text: str, emotion: str = "casual_neutral") -> bytes | None
             capture_output=True,
             timeout=10.0,
             check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         if res.returncode == 0 and os.path.isfile(out_path) and os.path.getsize(out_path) > 44:
             with open(out_path, "rb") as f:
@@ -194,19 +194,20 @@ async def _synth_gpt_sovits_wav(
     # 2. Try standard GPT-SoVITS HTTP API (`/tts` or custom URL)
     http_url = url if url.endswith("/tts") else f"{url}/tts"
     try:
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            resp = await client.post(
-                http_url,
-                json={
-                    "text": tagged,
-                    "text_lang": "en",
-                    "character_id": char,
-                    "media_type": "wav",
-                },
-            )
-            resp.raise_for_status()
-            if len(resp.content) > 44:
-                return resp.content
+        client = get_http_client()
+        resp = await client.post(
+            http_url,
+            json={
+                "text": tagged,
+                "text_lang": "en",
+                "character_id": char,
+                "media_type": "wav",
+            },
+            timeout=20.0,
+        )
+        resp.raise_for_status()
+        if len(resp.content) > 44:
+            return resp.content
     except Exception as exc:
         logger.warning("Amika GPT-SoVITS endpoint %s unreachable (%s); falling back to expressive SAPI5.", http_url, exc)
     return None
@@ -254,16 +255,17 @@ async def synthesize_audio_b64(
         if (voice_id or "").strip():
             payload_fish["reference_id"] = voice_id.strip()
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
-                resp = await client.post(
-                    "https://api.fish.audio/v1/tts",
-                    headers={"Authorization": f"Bearer {f_tok}", "Content-Type": "application/json"},
-                    json=payload_fish,
-                )
-                resp.raise_for_status()
-                if len(resp.content) > 44:
-                    audio_bytes = resp.content
-                    audio_fmt = "wav" if audio_bytes[:4] == b"RIFF" else "mp3"
+            client = get_http_client()
+            resp = await client.post(
+                "https://api.fish.audio/v1/tts",
+                headers={"Authorization": f"Bearer {f_tok}", "Content-Type": "application/json"},
+                json=payload_fish,
+                timeout=20.0,
+            )
+            resp.raise_for_status()
+            if len(resp.content) > 44:
+                audio_bytes = resp.content
+                audio_fmt = "wav" if audio_bytes[:4] == b"RIFF" else "mp3"
         except Exception as exc:
             logger.warning("Fish Audio TTS failed (%s); falling back.", exc)
 
@@ -281,12 +283,12 @@ async def synthesize_audio_b64(
             "response_format": "wav",
         }
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
-                resp = await client.post(endpoint, headers=headers, json=payload)
-                resp.raise_for_status()
-                if len(resp.content) > 44:
-                    audio_bytes = resp.content
-                    audio_fmt = "wav" if audio_bytes[:4] == b"RIFF" else "mp3"
+            client = get_http_client()
+            resp = await client.post(endpoint, headers=headers, json=payload, timeout=20.0)
+            resp.raise_for_status()
+            if len(resp.content) > 44:
+                audio_bytes = resp.content
+                audio_fmt = "wav" if audio_bytes[:4] == b"RIFF" else "mp3"
         except Exception as exc:
             logger.warning("OpenAI/compat TTS failed (%s); falling back.", exc)
 
@@ -296,22 +298,23 @@ async def synthesize_audio_b64(
         vid = (voice_id or "").strip() or "21m00Tcm4TlvDq8ikWAM"
         mid = (tts_model or "").strip() or "eleven_turbo_v2_5"
         try:
-            async with httpx.AsyncClient(timeout=18.0) as client:
-                resp = await client.post(
-                    f"https://api.elevenlabs.io/v1/text-to-speech/{vid}/stream",
-                    headers={"xi-api-key": el_tok, "Content-Type": "application/json"},
-                    json={"text": clean, "model_id": mid, "output_format": "pcm_16000"},
-                )
-                resp.raise_for_status()
-                pcm = resp.content
-                buf = io.BytesIO()
-                with wave.open(buf, "wb") as wf:
-                    wf.setnchannels(1)
-                    wf.setsampwidth(2)
-                    wf.setframerate(16000)
-                    wf.writeframes(pcm[: len(pcm) - (len(pcm) % 2)])
-                audio_bytes = buf.getvalue()
-                audio_fmt = "wav"
+            client = get_http_client()
+            resp = await client.post(
+                f"https://api.elevenlabs.io/v1/text-to-speech/{vid}/stream",
+                headers={"xi-api-key": el_tok, "Content-Type": "application/json"},
+                json={"text": clean, "model_id": mid, "output_format": "pcm_16000"},
+                timeout=18.0,
+            )
+            resp.raise_for_status()
+            pcm = resp.content
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(16000)
+                wf.writeframes(pcm[: len(pcm) - (len(pcm) % 2)])
+            audio_bytes = buf.getvalue()
+            audio_fmt = "wav"
         except Exception as exc:
             logger.warning("ElevenLabs TTS failed (%s); falling back.", exc)
 
@@ -321,29 +324,30 @@ async def synthesize_audio_b64(
         cf_model = (tts_model or "").strip() or "@cf/myshell-ai/melotts"
         endpoint = f"https://api.cloudflare.com/client/v4/accounts/{cloudflare_account_id.strip()}/ai/run/{cf_model}"
         try:
-            async with httpx.AsyncClient(timeout=20.0) as client:
-                resp = await client.post(
-                    endpoint,
-                    headers={"Authorization": f"Bearer {cf_tok}", "Accept": "application/json"},
-                    json={"prompt": clean[:1500], "lang": "en"},
-                )
-                resp.raise_for_status()
-                ctype = (resp.headers.get("content-type") or "").lower()
-                if "application/json" in ctype:
-                    data = resp.json()
-                    b64_raw = ""
-                    if isinstance(data, dict):
-                        res_obj = data.get("result")
-                        if isinstance(res_obj, dict) and res_obj.get("audio"):
-                            b64_raw = str(res_obj["audio"])
-                        elif data.get("audio"):
-                            b64_raw = str(data["audio"])
-                    if b64_raw:
-                        audio_bytes = base64.b64decode(b64_raw)
-                elif len(resp.content) > 64:
-                    audio_bytes = resp.content
-                if audio_bytes:
-                    audio_fmt = "wav" if audio_bytes[:4] == b"RIFF" else "mp3"
+            client = get_http_client()
+            resp = await client.post(
+                endpoint,
+                headers={"Authorization": f"Bearer {cf_tok}", "Accept": "application/json"},
+                json={"prompt": clean[:1500], "lang": "en"},
+                timeout=20.0,
+            )
+            resp.raise_for_status()
+            ctype = (resp.headers.get("content-type") or "").lower()
+            if "application/json" in ctype:
+                data = resp.json()
+                b64_raw = ""
+                if isinstance(data, dict):
+                    res_obj = data.get("result")
+                    if isinstance(res_obj, dict) and res_obj.get("audio"):
+                        b64_raw = str(res_obj["audio"])
+                    elif data.get("audio"):
+                        b64_raw = str(data["audio"])
+                if b64_raw:
+                    audio_bytes = base64.b64decode(b64_raw)
+            elif len(resp.content) > 64:
+                audio_bytes = resp.content
+            if audio_bytes:
+                audio_fmt = "wav" if audio_bytes[:4] == b"RIFF" else "mp3"
         except Exception as exc:
             logger.warning("Cloudflare MeloTTS failed (%s); falling back.", exc)
 

@@ -122,7 +122,7 @@ def test_t2_f02_02_ws_missing_or_garbage_token_rejected_cleanly(server_instance)
         try:
             with server_instance.connect_ws("", path=f"/ws/v1/dialog{q}", timeout=3.0) as ws:
                 # If upgraded, server must close cleanly or assign restricted/error without 500
-                ws.send_json({"type": "hello", "client_version": "1.0.0", "capabilities": {}})
+                ws.send_json({"type": "hello", "client_version": "1.0.1", "capabilities": {}})
                 msg = ws.recv_json(timeout=2.0)
                 assert msg.get("type") in ("error", "ready")
                 if msg.get("type") == "ready":

@@ -14,6 +14,8 @@ import uuid
 
 import httpx
 
+from lisa_server.http_pool import get_http_client
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_KITTY_AI_URL = "https://kitty-ai-v2.kitty-ai.workers.dev"
@@ -105,13 +107,14 @@ class KittyAiClient:
         base = (kitty_url or DEFAULT_KITTY_AI_URL).strip().rstrip("/")
         verifier = secrets.token_urlsafe(48)[:64]
         challenge = _b64u_sha256(verifier)
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.post(
-                f"{base}/api/login/browser/start",
-                json={"challenge": challenge},
-            )
-            resp.raise_for_status()
-            data = resp.json()
+        client = get_http_client()
+        resp = await client.post(
+            f"{base}/api/login/browser/start",
+            json={"challenge": challenge},
+            timeout=15.0,
+        )
+        resp.raise_for_status()
+        data = resp.json()
         login_id = str(data.get("id") or "").strip()
         if not login_id:
             raise RuntimeError("KITTY AI browser login did not return a session id.")
@@ -129,43 +132,45 @@ class KittyAiClient:
         if not verifier:
             raise RuntimeError("Unknown or expired login session; click Connect KITTY AI again.")
 
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            resp = await client.post(
-                f"{base}/api/login/browser/poll",
-                json={"id": login_id, "verifier": verifier},
-            )
-            if resp.status_code == 202:
-                return {"pending": True, "connected": False}
-            resp.raise_for_status()
-            poll_data = resp.json()
-            if poll_data.get("pending"):
-                return {"pending": True, "connected": False}
+        client = get_http_client()
+        resp = await client.post(
+            f"{base}/api/login/browser/poll",
+            json={"id": login_id, "verifier": verifier},
+            timeout=20.0,
+        )
+        if resp.status_code == 202:
+            return {"pending": True, "connected": False}
+        resp.raise_for_status()
+        poll_data = resp.json()
+        if poll_data.get("pending"):
+            return {"pending": True, "connected": False}
 
-            google_id_token = str(poll_data.get("googleIdToken") or "").strip()
-            if not google_id_token:
-                raise RuntimeError("KITTY AI login did not return googleIdToken.")
+        google_id_token = str(poll_data.get("googleIdToken") or "").strip()
+        if not google_id_token:
+            raise RuntimeError("KITTY AI login did not return googleIdToken.")
 
-            # Fetch public Firebase web config from KITTY AI console origin
-            cfg_resp = await client.get(f"{base}/firebase-config.json")
-            cfg_resp.raise_for_status()
-            fb_cfg = cfg_resp.json()
-            fb_api_key = str(fb_cfg.get("apiKey") or "").strip()
-            auth_domain = str(fb_cfg.get("authDomain") or "kittyai-f743c.firebaseapp.com").strip()
-            if not fb_api_key:
-                raise RuntimeError("Missing Firebase apiKey in KITTY AI /firebase-config.json.")
+        # Fetch public Firebase web config from KITTY AI console origin
+        cfg_resp = await client.get(f"{base}/firebase-config.json", timeout=15.0)
+        cfg_resp.raise_for_status()
+        fb_cfg = cfg_resp.json()
+        fb_api_key = str(fb_cfg.get("apiKey") or "").strip()
+        auth_domain = str(fb_cfg.get("authDomain") or "kittyai-f743c.firebaseapp.com").strip()
+        if not fb_api_key:
+            raise RuntimeError("Missing Firebase apiKey in KITTY AI /firebase-config.json.")
 
-            # Exchange Google ID token for Firebase ID token + refresh_token
-            idp_resp = await client.post(
-                f"https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key={fb_api_key}",
-                json={
-                    "postBody": f"id_token={google_id_token}&providerId=google.com",
-                    "requestUri": f"https://{auth_domain}/phone-login.html",
-                    "returnIdpCredential": True,
-                    "returnSecureToken": True,
-                },
-            )
-            idp_resp.raise_for_status()
-            fb = idp_resp.json()
+        # Exchange Google ID token for Firebase ID token + refresh_token
+        idp_resp = await client.post(
+            f"https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key={fb_api_key}",
+            json={
+                "postBody": f"id_token={google_id_token}&providerId=google.com",
+                "requestUri": f"https://{auth_domain}/phone-login.html",
+                "returnIdpCredential": True,
+                "returnSecureToken": True,
+            },
+            timeout=20.0,
+        )
+        idp_resp.raise_for_status()
+        fb = idp_resp.json()
 
         expires_in = int(fb.get("expiresIn") or 3600)
         session = {
@@ -199,13 +204,14 @@ class KittyAiClient:
             return tok
 
         try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                resp = await client.post(
-                    f"https://securetoken.googleapis.com/v1/token?key={api_key}",
-                    data={"grant_type": "refresh_token", "refresh_token": ref_tok},
-                )
-                resp.raise_for_status()
-                refreshed = resp.json()
+            client = get_http_client()
+            resp = await client.post(
+                f"https://securetoken.googleapis.com/v1/token?key={api_key}",
+                data={"grant_type": "refresh_token", "refresh_token": ref_tok},
+                timeout=15.0,
+            )
+            resp.raise_for_status()
+            refreshed = resp.json()
             new_tok = str(refreshed.get("id_token") or "")
             if new_tok:
                 new_exp = time.time() + int(refreshed.get("expires_in") or 3600) - 90
@@ -264,24 +270,25 @@ class KittyAiClient:
         }
 
         try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                resp = await client.post(
-                    f"{base}/api/chat",
-                    headers={
-                        "Authorization": f"Bearer {token}",
-                        "Content-Type": "application/json",
-                        "Accept": "text/event-stream, application/json",
-                    },
-                    json=payload,
-                )
-                resp.raise_for_status()
-                ctype = (resp.headers.get("content-type") or "").lower()
-                if "application/json" in ctype:
-                    data = resp.json()
-                    txt = str(data.get("reply") or data.get("text") or data.get("answer") or "").strip()
-                    return txt or None
-                reply = _parse_sse_stream_text(resp.text)
-                return reply or None
+            client = get_http_client()
+            resp = await client.post(
+                f"{base}/api/chat",
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "Content-Type": "application/json",
+                    "Accept": "text/event-stream, application/json",
+                },
+                json=payload,
+                timeout=timeout,
+            )
+            resp.raise_for_status()
+            ctype = (resp.headers.get("content-type") or "").lower()
+            if "application/json" in ctype:
+                data = resp.json()
+                txt = str(data.get("reply") or data.get("text") or data.get("answer") or "").strip()
+                return txt or None
+            reply = _parse_sse_stream_text(resp.text)
+            return reply or None
         except Exception as exc:
             logger.warning("KITTY AI `/api/chat` request failed (%s); falling back offline.", exc)
             return None

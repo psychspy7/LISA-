@@ -162,6 +162,7 @@
     _fallback: false,
     _activeExprName: null,
     _lastPerfMs: 0,
+    _textureCache: {},
 
     async init(containerEl, manifestUrl) {
       this._maxTextureSize = resolveMaxTextureSize();
@@ -260,6 +261,9 @@
     },
 
     async _loadSprite(relPath) {
+      if (this._textureCache[relPath]) {
+        return this._textureCache[relPath];
+      }
       const url = this._baseUrl + relPath;
       const tex = await global.PIXI.Assets.load(url);
       if (tex && tex.baseTexture) {
@@ -268,6 +272,7 @@
           tex.baseTexture.mipmap = global.PIXI.MIPMAP_MODES.ON;
         }
       }
+      this._textureCache[relPath] = tex;
       return tex;
     },
 

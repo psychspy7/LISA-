@@ -1,7 +1,7 @@
-"""Generate the official LISA V1.0 Full Architecture PDF (`docs/LISA-V1.0-Architecture.pdf`).
+"""Generate the official LISA V1.0.1 Full Architecture PDF (`docs/LISA-V1.0-Architecture.pdf`).
 
 Uses PySide6 QPdfWriter + QTextDocument (offscreen) with crisp typography,
-embedded LISA V1.0 flagship icon, and clean multi-page pagination.
+embedded LISA V1.0.1 flagship icon, and clean multi-page pagination.
 """
 from __future__ import annotations
 
@@ -144,9 +144,9 @@ def build_html() -> str:
     <tr>
       <td style="border:none; width:84px; vertical-align:middle; background-color:#140910;">{icon_tag}</td>
       <td style="border:none; vertical-align:middle; background-color:#140910; color:#f8edf1;">
-        <div style="font-size:18pt; font-weight:bold; color:#ffffff; margin-bottom:4px;">LISA V1.0 — System Architecture &amp; Engineering Blueprint</div>
+        <div style="font-size:18pt; font-weight:bold; color:#ffffff; margin-bottom:4px;">LISA V1.0.1 — System Architecture &amp; Engineering Blueprint</div>
         <div style="font-size:9.5pt; color:#dfb4c1; margin-bottom:6px;"><strong>KITTY CORP · KITTY LABS</strong> · Notice Ref: <code>KC-NOT-2026-003</code> · support@thekittycorp.com</div>
-        <div style="font-size:8.5pt; color:#f2c9a0; font-weight:bold;">Version 1.0.0 (Active Pre-Release) &nbsp;|&nbsp; Founders: Virat Anand (CEO) &amp; Aman (CTO) &nbsp;|&nbsp; India (Primary)</div>
+        <div style="font-size:8.5pt; color:#f2c9a0; font-weight:bold;">Version 1.0.1 (Active Pre-Release) &nbsp;|&nbsp; Founders: Virat Anand (CEO) &amp; Aman (CTO) &nbsp;|&nbsp; India (Primary)</div>
       </td>
     </tr>
   </table>
@@ -166,7 +166,7 @@ def build_html() -> str:
 
   <h2>2. High-Level System Topology</h2>
   <div class="arch-box">+---------------------------------------------------------------------------+
-|                     LISA V1.0 PRESENTATION CLIENTS                        |
+|                    LISA V1.0.1 PRESENTATION CLIENTS                       |
 | [Windows .exe / PySide6 Qt6]  [Android .apk WebView]  [macOS .app / Web]  |
 |  - Animated Kitty Corp Intro Video (`assets/kitty-corp-intro.mp4`)        |
 |  - PixiJS 8 Stage: 12x16 Mesh + 2.5D Parallax + A/I/U/E/O Vowel Lip-Sync  |
@@ -211,7 +211,7 @@ def build_html() -> str:
     <tr>
       <td><code>lisa_client/web/</code></td>
       <td>PixiJS Stage</td>
-      <td>Boots animated Kitty Corp splash video, renders sharpened breast-up/full portrait (Velvet Dress + Classic outfits), 2.5D eye/head parallax, vowel lip-sync, and Settings drawer.</td>
+      <td>Boots animated Kitty Corp splash video, renders sharpened breast-up/full portrait (Velvet Dress + Classic outfits with texture cache), 2.5D eye/head parallax, vowel lip-sync, Deliberate Memory CRUD, model catalog autocomplete, and responsive Settings drawer.</td>
     </tr>
     <tr>
       <td><code>scripts/build_lisa_rig.py</code></td>
@@ -249,7 +249,7 @@ def build_html() -> str:
   </ul>
 
   <h2>5. Extensible AI Model &amp; KITTY AI Integration</h2>
-  <p>LISA V1.0 exposes unified dual API surfaces on every server boot:</p>
+  <p>LISA V1.0.1 exposes unified dual API surfaces on every server boot, backed by event-loop-scoped HTTP connection pooling (<code>http_pool.py</code>) and concurrent sentence TTS synthesis pipelining:</p>
   <table>
     <tr>
       <th style="width:28%;">Endpoint</th>
@@ -344,8 +344,8 @@ def generate_pdf() -> Path:
     writer = QPdfWriter(str(OUT_PDF))
     writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
     writer.setPageMargins(QMarginsF(14, 14, 14, 14), QPageLayout.Unit.Millimeter)
-    writer.setTitle("LISA V1.0 Full Architecture Blueprint — KITTY CORP")
-    writer.setCreator("KITTY CORP / LISA V1.0 Architecture Generator")
+    writer.setTitle("LISA V1.0.1 Full Architecture Blueprint — KITTY CORP")
+    writer.setCreator("KITTY CORP / LISA V1.0.1 Architecture Generator")
     writer.setResolution(96)
 
     doc = QTextDocument()

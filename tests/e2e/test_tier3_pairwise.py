@@ -299,11 +299,13 @@ def test_t3_07_desktop_pet_mode_cursor_gaze_and_camera_consent_off(
 
     sess = stage_session(width=800, height=600, query="pet=1", test_id=tid)
     sess.driver.wait_for("window.AvatarEngine && window.AvatarEngine.getDebugState().frameCount >= 5", timeout=5.0)
+    f0 = int(sess.get_debug_state()["frameCount"])
     sess.evaluate("window.AvatarEngine.setPointerGaze(-0.8, 0.2)")
-    time.sleep(0.25)
+    sess.driver.wait_for(f"window.AvatarEngine.getDebugState().frameCount >= {f0 + 4}", timeout=3.0)
     t_left = float(sess.get_debug_state()["headTilt"])
+    f1 = int(sess.get_debug_state()["frameCount"])
     sess.evaluate("window.AvatarEngine.setPointerGaze(0.8, 0.2)")
-    time.sleep(0.25)
+    sess.driver.wait_for(f"window.AvatarEngine.getDebugState().frameCount >= {f1 + 4}", timeout=3.0)
     t_right = float(sess.get_debug_state()["headTilt"])
     assert t_left != t_right
 
@@ -473,7 +475,7 @@ def test_t3_13_owner_logout_during_active_ws_revokes_reconnect(server_instance) 
         # Reconnecting with revoked token must fail
         try:
             with server_instance.connect_ws(token) as ws2:
-                ws2.send_json({"type": "hello", "client_version": "1.0.0", "capabilities": {}})
+                ws2.send_json({"type": "hello", "client_version": "1.0.1", "capabilities": {}})
                 msg = ws2.recv_json(timeout=2.0)
                 assert msg.get("type") == "error" or msg.get("role") != "owner"
         except (WsHandshakeError, WsClosedError):

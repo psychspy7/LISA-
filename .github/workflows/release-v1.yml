@@ -1,10 +1,11 @@
-name: LISA V1.0 Multi-Platform Release
+name: LISA V1.0.1 Multi-Platform Release
 
 on:
   workflow_dispatch:
   push:
     tags:
       - "v1.*"
+      - "v1.0.1"
 
 jobs:
   build-windows:
@@ -18,13 +19,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e . pyinstaller
-      - name: Build & smoke-test LISA-V1.0-win64.exe
+      - name: Build & smoke-test LISA-V1.0.1-win64.exe
         shell: pwsh
         run: ./scripts/build_windows.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: LISA-V1.0-Windows
-          path: dist/LISA-V1.0-win64.exe
+          name: LISA-V1.0.1-Windows
+          path: dist/LISA-V1.0.1-win64.exe
 
   build-android:
     runs-on: ubuntu-latest
@@ -44,11 +45,14 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y gradle || true
           cd packaging/android
-          gradle assembleDebug assembleRelease
+          gradle assembleDebug assembleRelease -PlisaVersionName=1.0.1 -PlisaVersionCode=2
+          mkdir -p ../../dist
+          cp app/build/outputs/apk/debug/app-debug.apk ../../dist/LISA-V1.0.1-debug.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk ../../dist/LISA-V1.0.1-release-unsigned.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: LISA-V1.0-Android-APK
-          path: packaging/android/app/build/outputs/apk/**/*.apk
+          name: LISA-V1.0.1-Android-APK
+          path: dist/LISA-V1.0.1-*.apk
 
   build-macos:
     runs-on: macos-latest
@@ -64,8 +68,8 @@ jobs:
       - name: Build & smoke-test LISA.app
         run: bash packaging/macos/build_macos_app.sh
       - name: Package macOS .app archive
-        run: ditto -c -k --sequesterRsrc --keepParent dist/LISA.app dist/LISA-V1.0-macos.zip
+        run: ditto -c -k --sequesterRsrc --keepParent dist/LISA.app dist/LISA-V1.0.1-macos.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: LISA-V1.0-macOS
-          path: dist/LISA-V1.0-macos.zip
+          name: LISA-V1.0.1-macOS
+          path: dist/LISA-V1.0.1-macos.zip

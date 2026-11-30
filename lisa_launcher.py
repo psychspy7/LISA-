@@ -1,4 +1,4 @@
-"""Unified single-click launcher for LISA V1.0 Desktop (.exe / macOS .app).
+"""Unified single-click launcher for LISA V1.0.1 Desktop (.exe / macOS .app).
 
 Automatically boots the unified FastAPI + WebSocket + KITTY AI backend in-process
 (zero terminal setup required for end users) and opens the Qt/PixiJS flagship stage.
@@ -54,12 +54,12 @@ def _wait_health(base_url: str, timeout_s: float = 10.0) -> dict | None:
                 if resp.status == 200:
                     return json.loads(resp.read().decode("utf-8"))
         except Exception:
-            time.sleep(0.1)
+            time.sleep(0.03)
     return None
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="LISA V1.0 — KITTY CORP Desktop Companion")
+    parser = argparse.ArgumentParser(description="LISA V1.0.1 — KITTY CORP Desktop Companion")
     parser.add_argument("--backend-url", default=None, help="Connect to remote/existing backend URL instead of starting embedded backend")
     parser.add_argument("--port", type=int, default=8765, help="Preferred local backend port")
     parser.add_argument("--data-dir", default=None, help="Override LISA data directory")
@@ -86,7 +86,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         backend_url = f"http://127.0.0.1:{port}"
         health = _wait_health(backend_url, timeout_s=12.0)
         if not health or health.get("status") != "ok":
-            sys.stderr.write(f"Failed to start embedded LISA V1.0 backend on {backend_url}\n")
+            sys.stderr.write(f"Failed to start embedded LISA V1.0.1 backend on {backend_url}\n")
             return 1
         if args.smoke_test:
             print(json.dumps({"ok": True, "version": __version__, "backend_url": backend_url, "health": health}))

@@ -1,6 +1,6 @@
-# LISA V1.0 — KITTY AI Unified Edge Worker
+# LISA V1.0.1 — KITTY AI Unified Edge Worker
 
-Optional Cloudflare Worker edge gateway unified inside LISA V1.0 (ported from KITTY.AI-v2).
+Optional Cloudflare Worker edge gateway unified inside LISA V1.0.1 (ported from KITTY.AI-v2).
 
 ## Deploy
 
@@ -11,4 +11,4 @@ npx wrangler secret put GATEWAY_BEARER_TOKEN
 npx wrangler deploy
 ```
 
-Point any LISA V1.0 Desktop, Web, or Android APK client to the deployed URL under **KITTY AI Worker URL** in Settings.
+Point any LISA V1.0.1 Desktop, Web, or Android APK client to the deployed URL under **KITTY AI Worker URL** in Settings.

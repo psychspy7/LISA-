@@ -1,4 +1,4 @@
-"""Extensible AI Model & Provider Registry for LISA V1.0.
+"""Extensible AI Model & Provider Registry for LISA V1.0.1.
 
 Allows both built-in providers (KITTY AI, Cloudflare, Groq, OpenAI, OpenRouter,
 Gemini, Ollama, GPT-SoVITS Amika V1, Fish Audio, ElevenLabs) and user-supplied
@@ -96,7 +96,7 @@ def get_model_catalog(data_dir: Path | None = None) -> dict[str, Any]:
     custom = load_custom_models(data_dir)
     all_entries = [*DEFAULT_LLM_MODELS, *DEFAULT_TTS_MODELS, *DEFAULT_STT_MODELS, *custom]
     return {
-        "version": "1.0.0",
+        "version": "1.0.1",
         "extensible_via": "custom_models.json",
         "llm": [asdict(m) for m in all_entries if m.kind == "llm"],
         "tts": [asdict(m) for m in all_entries if m.kind == "tts"],

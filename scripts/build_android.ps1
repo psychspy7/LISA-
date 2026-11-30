@@ -68,10 +68,10 @@ if ($LASTEXITCODE -ne 0) { throw "Gradle $task failed." }
 New-Item -ItemType Directory -Force -Path (Join-Path $root 'dist') | Out-Null
 if ($Release) {
     $srcApk = Join-Path $root 'packaging\android\app\build\outputs\apk\release\app-release-unsigned.apk'
-    $dstApk = Join-Path $root 'dist\LISA-V1.0.0-release-unsigned.apk'
+    $dstApk = Join-Path $root 'dist\LISA-V1.0.1-release-unsigned.apk'
 } else {
     $srcApk = Join-Path $root 'packaging\android\app\build\outputs\apk\debug\app-debug.apk'
-    $dstApk = Join-Path $root 'dist\LISA-V1.0.0-debug.apk'
+    $dstApk = Join-Path $root 'dist\LISA-V1.0.1-debug.apk'
 }
 Copy-Item -Force $srcApk $dstApk
 Write-Host "Built APK: $dstApk"

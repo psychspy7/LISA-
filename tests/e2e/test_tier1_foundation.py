@@ -254,7 +254,7 @@ def test_t1_f02_04_websocket_dialog_handshake_hello_ready(owner_client) -> None:
     srv = owner_client["server"]
     token = owner_client["token"]
     with srv.connect_ws(token) as ws:
-        ready = ws_hello(ws, client_version="1.0.0", audio=True, camera_consent=False, esp32=True, timeout=3.0)
+        ready = ws_hello(ws, client_version="1.0.1", audio=True, camera_consent=False, esp32=True, timeout=3.0)
         assert ready["type"] == "ready"
         assert ready["role"] == "owner"
         assert ready.get("server_mode") in ("local", "remote")

@@ -18,7 +18,7 @@ CORP_PRODUCTS: tuple[dict[str, str], ...] = (
         "id": "lisa",
         "name": "LISA — A Multilingual AI Companion",
         "href": f"{CORP_ORIGIN}/lisa-ai",
-        "status": "Active Development (Pre-Release · V1.0 Unified Foundation)",
+        "status": "Active Development (Pre-Release · V1.0.1 Unified Foundation)",
         "summary": (
             "KITTY CORP's unified personal AI companion consolidating the former KITTY AI "
             "backend architecture and prior character research into one cross-platform product "
