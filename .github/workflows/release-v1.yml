@@ -117,6 +117,7 @@ jobs:
       - name: Generate SHA256SUMS.txt & publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           cd release-assets
           sha256sum * > SHA256SUMS.txt
