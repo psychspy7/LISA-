@@ -21,6 +21,12 @@ from pydantic import ValidationError
 import uvicorn
 
 from lisa_protocol.config import contains_secret_value
+from lisa_protocol.updater import (
+    apply_desktop_update,
+    check_github_release,
+    download_and_verify_asset,
+    is_trusted_release_url,
+)
 from lisa_protocol.messages import (
     CLIENT_WS_ADAPTER,
     AuthMeResponse,
@@ -427,6 +433,64 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     @app.get("/api/v1/corp")
     async def corp_directory() -> dict[str, Any]:
         return CORP_FACTS
+
+    @app.get("/api/v1/update/check")
+    async def check_for_updates(platform: str | None = None, variant: str = "release") -> dict[str, Any]:
+        """Check GitHub Releases for a newer LISA build matching the caller platform."""
+        try:
+            return await asyncio.to_thread(
+                check_github_release,
+                current_version=__version__,
+                platform_name=platform,
+                android_variant=variant,
+            )
+        except Exception as exc:
+            return {
+                "current_version": __version__,
+                "latest_version": __version__,
+                "update_available": False,
+                "error": str(exc),
+                "release_url": "https://github.com/psychspy7/LISA-/releases/latest",
+                "can_self_update": False,
+            }
+
+    @app.post("/api/v1/update/install")
+    async def install_update(
+        request: Request,
+        _: tuple[str, str, str] = Depends(require_auth),
+    ) -> dict[str, Any]:
+        """Download SHA-256-verified release package and apply/launch in-app desktop update."""
+        rt = _get_runtime()
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        dl_url = str((body or {}).get("download_url") or "").strip()
+        sha256 = str((body or {}).get("sha256") or "").strip()
+        asset_name = str((body or {}).get("asset_name") or "").strip()
+        if not dl_url:
+            info = await asyncio.to_thread(check_github_release, current_version=__version__)
+            if not info.get("update_available"):
+                return {"ok": True, "mode": "up_to_date", "current_version": __version__}
+            dl_url = str(info.get("download_url") or "")
+            sha256 = str(info.get("sha256") or "")
+            asset_name = str(info.get("asset_name") or "")
+        if not is_trusted_release_url(dl_url):
+            raise HTTPException(422, "Only official HTTPS GitHub release downloads are permitted.")
+        updates_dir = rt.cfg.data_dir / "updates"
+        try:
+            downloaded = await asyncio.to_thread(
+                download_and_verify_asset,
+                download_url=dl_url,
+                dest_dir=updates_dir,
+                filename=asset_name,
+                expected_sha256=sha256,
+            )
+            return await asyncio.to_thread(apply_desktop_update, downloaded, work_dir=updates_dir)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        except Exception as exc:
+            raise HTTPException(502, f"Update install failed: {exc}") from None
 
     @app.post("/api/chat")
     async def kitty_compatible_sse_chat(

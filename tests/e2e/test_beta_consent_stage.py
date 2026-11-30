@@ -52,7 +52,37 @@ def test_beta_consent_screen_cancel_and_agree_flow(stage_session) -> None:
     assert saved_after_agree.get("status") == "agreed"
     assert saved_after_agree.get("policyVersion") == "2026-11-beta-v1"
 
-    # 4. Zero provider secrets exposed in client storage or DOM
+    # 4. Verify App Updates UI controls render & highlight when update info arrives
+    sess.driver.evaluate("document.getElementById('settings-btn').click()")
+    update_ui = sess.driver.evaluate(
+        """(() => {
+            LisaUI._applyUpdateUiState({
+                current_version: '1.0.2',
+                latest_version: '1.0.9',
+                update_available: true,
+                platform: 'windows',
+                asset_name: 'LISA-V1.0.9-win64.exe',
+                download_url: 'https://github.com/psychspy7/LISA-/releases/download/v1.0.9/LISA-V1.0.9-win64.exe'
+            }, true);
+            const hudBtn = document.getElementById('update-hud-btn');
+            const instBtn = document.getElementById('install-update-btn');
+            const banner = document.getElementById('update-required-banner');
+            return {
+                hudText: hudBtn ? hudBtn.textContent.trim() : '',
+                hudHidden: hudBtn ? hudBtn.classList.contains('is-hidden') : true,
+                installEnabled: instBtn ? !instBtn.disabled : false,
+                installText: instBtn ? instBtn.textContent.trim() : '',
+                bannerHidden: banner ? banner.classList.contains('is-hidden') : true,
+            };
+        })()"""
+    )
+    assert update_ui["hudHidden"] is False
+    assert "1.0.9" in update_ui["hudText"]
+    assert update_ui["installEnabled"] is True
+    assert "1.0.9" in update_ui["installText"]
+    assert update_ui["bannerHidden"] is False
+
+    # 5. Zero provider secrets exposed in client storage or DOM
     dom_dump = sess.driver.evaluate("document.documentElement.outerHTML + JSON.stringify(localStorage)")
     assert "SUPABASE_SERVICE_ROLE" not in dom_dump
     assert "VAULT_MASTER_KEY" not in dom_dump

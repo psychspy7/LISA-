@@ -1,4 +1,4 @@
-# LISA V1.0.1 — Project Context & Engineering Guide (`KITTY CORP · KITTY LABS`)
+# LISA V1.0.2 — Project Context & Engineering Guide (`KITTY CORP · KITTY LABS`)
 
 > Read this file first in every new conversation or engineering task inside `C:\Users\HP\Downloads\LISA`.
 > GitHub Remote: `https://github.com/psychspy7/LISA-` (`main`)
@@ -9,7 +9,7 @@
 
 - **Organization:** KITTY CORP · KITTY LABS (`support@thekittycorp.com`)
 - **Leadership:** Virat Anand (Founder & CEO, KITTY CORP) · Aman (Co-Founder & CTO, KITTY CORP)
-- **Product:** **LISA — A Multilingual AI Companion** (`Active Development / Pre-Release`, V1.0.1 unified foundation)
+- **Product:** **LISA — A Multilingual AI Companion** (`Active Development / Pre-Release`, V1.0.2 unified foundation)
 - **Target Market:** India (Primary), International (Future); planned freemium model + invited closed beta
 - **Planned Multilingual Roadmap Targets:** `Hindi`, `English`, `Hinglish`, `Bengali`, `Marathi`, `Tamil`, `Telugu` (marked clearly as planned targets until fully shipped across voice/tools)
 - **Consolidation & Independence:** Unifies legacy KITTY AI backend architecture and prior character research into one standalone repository (legacy `LISA AI` and `KITTY.AI-v2-main` folders retired/removed). Research and implementation are conducted independently, informed by publicly available desktop companion concepts (such as Amica), with **no implied ownership or affiliation** with any third-party project. No statutory IP protections or launch guarantees are claimed.
@@ -34,8 +34,8 @@ Archive: [`docs/notices/KC-NOT-2026-003.md`](docs/notices/KC-NOT-2026-003.md) ·
 - **`lisa_client/ui/main_window.py`**: `QWebEngineView` host + `_HighBacklogHTTPServer` (`request_queue_size = 64` for Windows concurrent asset loading).
 - **`deploy/cloudflare_worker/`**: Standalone KITTY AI / LISA serverless Cloudflare Worker (`wrangler.toml`, `worker.js`).
 - **`packaging/`**:
-  - `windows/lisa_v1.spec` -> `dist/LISA-V1.0.1-win64.exe`
-  - `android/` -> Native AppCompat + `WebViewAssetLoader` APK -> `dist/LISA-V1.0.1-debug.apk`
+  - `windows/lisa_v1.spec` -> `dist/LISA-V1.0.2-win64.exe`
+  - `android/` -> Native AppCompat + `WebViewAssetLoader` APK -> `dist/LISA-V1.0.2-android.apk` / `dist/LISA-V1.0.2-debug.apk`
   - `macos/` -> `LISA.app` wrapper + PyInstaller macOS `.spec` + `.github/workflows/release-v1.yml`
 
 ---

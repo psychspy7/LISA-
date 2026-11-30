@@ -13,7 +13,7 @@
   const BETA_STATE_KEY = 'lisa_beta_state_v1';
   const BETA_QUEUE_KEY = 'lisa_beta_queue_v1';
   const BETA_POLICY_VERSION = '2026-11-beta-v1';
-  const LISA_APP_VERSION = '1.0.1';
+  const LISA_APP_VERSION = '1.0.2';
 
   const LisaUI = {
     _ws: null,
@@ -34,6 +34,8 @@
     _pendingUserPrompt: null,
     _betaFlushing: false,
     _betaState: null,
+    _updateInfo: null,
+    _updateBusy: false,
 
     _loadUiPrefs() {
       try {
@@ -78,6 +80,7 @@
       this.refreshConfig(global.__LISA_CONFIG__, false);
       this._bindDOM();
       this._initBetaConsent();
+      this._initUpdater();
 
       if (global.AudioPlayer) {
         global.AudioPlayer.init({
@@ -756,6 +759,7 @@
       }
 
       this._bindBetaDOM();
+      this._bindUpdaterDOM();
 
       const testChatBtn = document.getElementById('test-chat-btn');
       if (testChatBtn) {
@@ -1236,7 +1240,7 @@
         if (global.AvatarEngine) global.AvatarEngine.setState('idle');
         this._sendWs({
           type: 'hello',
-          client_version: '1.0.1',
+          client_version: '1.0.2',
           capabilities: { audio: true, camera_consent: false, esp32: false },
         });
         this._loadModelCatalog();
@@ -1842,6 +1846,276 @@
         this.setThinking(false);
         this.setSubtitle(`Beta gateway error: ${err.message || err}`);
       }
+    },
+
+    // =========================================================================
+    // Cross-Platform In-App Updater (Android APK / Windows .exe / macOS .app)
+    // =========================================================================
+    _installedAppVersion() {
+      if (global.LisaAndroid && typeof global.LisaAndroid.getAppVersion === 'function') {
+        try {
+          const v = String(global.LisaAndroid.getAppVersion() || '').trim();
+          if (v) return v;
+        } catch (_err) {}
+      }
+      return LISA_APP_VERSION;
+    },
+
+    _compareSemver(a, b) {
+      const pa = String(a || '0.0.0').replace(/^[vV]/, '').split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
+      const pb = String(b || '0.0.0').replace(/^[vV]/, '').split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
+      for (let i = 0; i < 3; i += 1) {
+        const va = pa[i] || 0;
+        const vb = pb[i] || 0;
+        if (va > vb) return 1;
+        if (va < vb) return -1;
+      }
+      return 0;
+    },
+
+    _parseShaSums(text) {
+      const map = {};
+      for (const line of String(text || '').split(/\r?\n/)) {
+        const m = line.trim().match(/^([0-9a-fA-F]{64})\s+\*?(.+)$/);
+        if (m) {
+          const fname = m[2].trim().split(/[\\/]/).pop();
+          if (fname) map[fname] = m[1].toLowerCase();
+        }
+      }
+      return map;
+    },
+
+    _pickReleaseAsset(assets, platform) {
+      const list = Array.isArray(assets) ? assets.filter((a) => a && a.name && a.browser_download_url) : [];
+      if (platform === 'android') {
+        const apks = list.filter((a) => /\.apk$/i.test(a.name) && !/unsigned/i.test(a.name));
+        let pkgId = '';
+        if (global.LisaAndroid && typeof global.LisaAndroid.getApplicationId === 'function') {
+          try { pkgId = String(global.LisaAndroid.getApplicationId() || ''); } catch (_err) {}
+        }
+        const wantDebug = pkgId.endsWith('.debug');
+        if (wantDebug) {
+          const dbg = apks.find((a) => /debug/i.test(a.name));
+          if (dbg) return dbg;
+        }
+        return apks.find((a) => !/debug/i.test(a.name)) || apks[0] || null;
+      }
+      if (platform === 'macos') {
+        return list.find((a) => /(-macos\.zip|\.dmg)$/i.test(a.name)) || null;
+      }
+      return list.find((a) => /(-win64\.exe|\.exe)$/i.test(a.name)) || null;
+    },
+
+    _initUpdater() {
+      const badge = document.getElementById('update-version-badge');
+      if (badge) badge.textContent = `v${this._installedAppVersion()}`;
+      if (!global.navigator || !global.navigator.webdriver) {
+        setTimeout(() => this.checkForUpdates(false), 3500);
+      }
+    },
+
+    _bindUpdaterDOM() {
+      const hudBtn = document.getElementById('update-hud-btn');
+      const checkBtn = document.getElementById('check-update-btn');
+      const installBtn = document.getElementById('install-update-btn');
+      const bannerBtn = document.getElementById('banner-update-now-btn');
+
+      if (hudBtn) {
+        hudBtn.addEventListener('click', () => {
+          const drawer = document.getElementById('settings-drawer');
+          if (drawer) drawer.classList.add('open');
+          if (!this._updateInfo || !this._updateInfo.update_available) {
+            this.checkForUpdates(true);
+          }
+        });
+      }
+      if (checkBtn) checkBtn.addEventListener('click', () => this.checkForUpdates(true));
+      if (installBtn) installBtn.addEventListener('click', () => this.installAppUpdate());
+      if (bannerBtn) bannerBtn.addEventListener('click', () => this.installAppUpdate());
+    },
+
+    _applyUpdateUiState(info, manual = false) {
+      this._updateInfo = info || null;
+      const hudBtn = document.getElementById('update-hud-btn');
+      const installBtn = document.getElementById('install-update-btn');
+      const statusEl = document.getElementById('update-status-text');
+      const badge = document.getElementById('update-version-badge');
+      const curVer = (info && info.current_version) || this._installedAppVersion();
+      if (badge) badge.textContent = `v${curVer}`;
+
+      if (info && info.update_available) {
+        if (hudBtn) {
+          hudBtn.textContent = `Update v${info.latest_version}`;
+          hudBtn.classList.remove('is-hidden');
+        }
+        if (installBtn) {
+          installBtn.disabled = false;
+          installBtn.textContent = `Update to v${info.latest_version}`;
+        }
+        if (statusEl) {
+          const assetLabel = info.asset_name ? ` (${info.asset_name})` : '';
+          statusEl.textContent = `New update available: v${info.latest_version}${assetLabel}. Click Update to install cleanly.`;
+        }
+        this._handleUpdateRequired({ error: `New LISA v${info.latest_version} available (${info.platform}).` });
+      } else {
+        if (hudBtn) hudBtn.classList.add('is-hidden');
+        if (installBtn) {
+          installBtn.disabled = true;
+          installBtn.textContent = 'Up to Date';
+        }
+        if (statusEl && manual) {
+          statusEl.textContent = (info && info.error)
+            ? `Could not check updates: ${info.error}`
+            : `You are running the latest release (v${curVer}).`;
+        }
+      }
+    },
+
+    async checkForUpdates(manual = false) {
+      const statusEl = document.getElementById('update-status-text');
+      if (manual && statusEl) statusEl.textContent = 'Checking GitHub Releases for updates...';
+      const curVer = this._installedAppVersion();
+      const plat = this._detectClientPlatform();
+
+      // Desktop Python backend check first (handles SHA256SUMS + clean release matching)
+      if (plat !== 'android' && this._hasBackendCfg) {
+        try {
+          const resp = await fetch(
+            `${BACKEND_URL}/api/v1/update/check?platform=${encodeURIComponent(plat)}`,
+            { cache: 'no-store' }
+          );
+          if (resp.ok) {
+            const info = await resp.json();
+            this._applyUpdateUiState(info, manual);
+            return info;
+          }
+        } catch (_err) {}
+      }
+
+      // Direct GitHub Releases check (Android APK or standalone Web)
+      try {
+        const resp = await fetch('https://api.github.com/repos/psychspy7/LISA-/releases/latest', {
+          headers: { Accept: 'application/vnd.github+json' },
+          cache: 'no-store',
+        });
+        if (!resp.ok) throw new Error(`GitHub HTTP ${resp.status}`);
+        const rel = await resp.json();
+        const latestVer = String(rel.tag_name || '').replace(/^[vV]/, '') || curVer;
+        const assets = Array.isArray(rel.assets) ? rel.assets : [];
+        const asset = this._pickReleaseAsset(assets, plat);
+
+        let sha256 = '';
+        const shaAsset = assets.find((a) => a && a.name === 'SHA256SUMS.txt');
+        if (shaAsset && shaAsset.browser_download_url && asset) {
+          try {
+            const sResp = await fetch(shaAsset.browser_download_url);
+            if (sResp.ok) {
+              const map = this._parseShaSums(await sResp.text());
+              sha256 = map[asset.name] || '';
+            }
+          } catch (_err) {}
+        }
+
+        const info = {
+          current_version: curVer,
+          latest_version: latestVer,
+          update_available: this._compareSemver(latestVer, curVer) > 0,
+          platform: plat,
+          asset_name: asset ? asset.name : '',
+          download_url: asset ? asset.browser_download_url : (rel.html_url || 'https://github.com/psychspy7/LISA-/releases/latest'),
+          sha256,
+          release_url: rel.html_url || 'https://github.com/psychspy7/LISA-/releases/latest',
+        };
+        this._applyUpdateUiState(info, manual);
+        return info;
+      } catch (err) {
+        const fallback = {
+          current_version: curVer,
+          latest_version: curVer,
+          update_available: false,
+          platform: plat,
+          error: err.message || String(err),
+        };
+        this._applyUpdateUiState(fallback, manual);
+        return fallback;
+      }
+    },
+
+    _onAndroidUpdateProgress(evt) {
+      const statusEl = document.getElementById('update-status-text');
+      const installBtn = document.getElementById('install-update-btn');
+      const bannerTxt = document.getElementById('update-required-text');
+      const state = evt && evt.state ? String(evt.state) : '';
+      const msg = evt && evt.message ? String(evt.message) : '';
+      if (statusEl && msg) statusEl.textContent = msg;
+      if (bannerTxt && msg) bannerTxt.textContent = msg;
+      if (installBtn && (state === 'ready' || state === 'error' || state === 'permission')) {
+        installBtn.disabled = false;
+        this._updateBusy = false;
+      }
+    },
+
+    async installAppUpdate() {
+      if (this._updateBusy) return;
+      const statusEl = document.getElementById('update-status-text');
+      const installBtn = document.getElementById('install-update-btn');
+      const info = (this._updateInfo && this._updateInfo.update_available)
+        ? this._updateInfo
+        : await this.checkForUpdates(true);
+
+      if (!info || !info.update_available) return;
+      const dlUrl = String(info.download_url || info.release_url || '').trim();
+      if (!dlUrl) return;
+
+      this._updateBusy = true;
+      if (installBtn) installBtn.disabled = true;
+
+      // 1. Android Native APK Self-Updater
+      if (global.LisaAndroid && typeof global.LisaAndroid.startApkUpdate === 'function' && /\.apk$/i.test(dlUrl)) {
+        if (statusEl) statusEl.textContent = `Downloading ${info.asset_name || 'APK update'}...`;
+        global.LisaAndroid.startApkUpdate(dlUrl, String(info.sha256 || ''));
+        return;
+      }
+
+      // 2. Windows / macOS Self-Updater via local backend
+      if (this._detectClientPlatform() !== 'android' && this._hasBackendCfg) {
+        try {
+          if (statusEl) statusEl.textContent = `Downloading & verifying ${info.asset_name || 'update'}...`;
+          const tok = await this._ensureToken();
+          const headers = { 'Content-Type': 'application/json' };
+          if (tok) headers.Authorization = `Bearer ${tok}`;
+          const resp = await fetch(`${BACKEND_URL}/api/v1/update/install`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              download_url: dlUrl,
+              asset_name: info.asset_name || '',
+              sha256: info.sha256 || '',
+            }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(data.detail || data.error || `HTTP ${resp.status}`);
+          if (statusEl) {
+            statusEl.textContent = data.mode === 'restarting'
+              ? 'Update verified! Restarting LISA now...'
+              : `Update verified & saved at: ${data.path}`;
+          }
+          this._updateBusy = false;
+          if (installBtn) installBtn.disabled = false;
+          return;
+        } catch (err) {
+          if (statusEl) statusEl.textContent = `Auto-install note (${err.message || err}); opening release download...`;
+        }
+      }
+
+      // 3. Fallback: open direct verified release asset URL in OS browser
+      if (global.LisaAndroid && typeof global.LisaAndroid.openExternalUrl === 'function') {
+        global.LisaAndroid.openExternalUrl(dlUrl);
+      } else {
+        global.open(dlUrl, '_blank', 'noopener,noreferrer');
+      }
+      this._updateBusy = false;
+      if (installBtn) installBtn.disabled = false;
     },
   };
 

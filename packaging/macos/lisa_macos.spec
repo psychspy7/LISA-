@@ -62,9 +62,9 @@ app = BUNDLE(
     icon=str(ROOT / "assets" / "icon" / "lisa.icns"),
     bundle_identifier="com.kittycorp.lisa",
     info_plist={
-        "CFBundleDisplayName": "LISA V1.0.1",
-        "CFBundleShortVersionString": "1.0.1",
-        "CFBundleVersion": "2",
+        "CFBundleDisplayName": "LISA V1.0.2",
+        "CFBundleShortVersionString": "1.0.2",
+        "CFBundleVersion": "3",
         "NSHighResolutionCapable": True,
         "NSMicrophoneUsageDescription": "LISA uses your microphone when Mic or PTT is active.",
     },

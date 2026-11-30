@@ -62,16 +62,19 @@ Copy-Item -Recurse -Force (Join-Path $root 'lisa_client\web\*') $androidWeb
 # 3. Assemble APK via Gradle
 $task = if ($Release) { 'assembleRelease' } else { 'assembleDebug' }
 Write-Host "[Android 4/4] Building APK ($task)..."
-& $gradleBat -p (Join-Path $root 'packaging\android') --no-daemon "-Duser.home=$toolsRoot/java-user" $task
+& $gradleBat -p (Join-Path $root 'packaging\android') --no-daemon "-Duser.home=$toolsRoot/java-user" $task '-PlisaVersionName=1.0.2' '-PlisaVersionCode=3'
 if ($LASTEXITCODE -ne 0) { throw "Gradle $task failed." }
 
 New-Item -ItemType Directory -Force -Path (Join-Path $root 'dist') | Out-Null
 if ($Release) {
-    $srcApk = Join-Path $root 'packaging\android\app\build\outputs\apk\release\app-release-unsigned.apk'
-    $dstApk = Join-Path $root 'dist\LISA-V1.0.1-release-unsigned.apk'
+    $srcApk = Join-Path $root 'packaging\android\app\build\outputs\apk\release\app-release.apk'
+    if (!(Test-Path $srcApk)) {
+        $srcApk = Join-Path $root 'packaging\android\app\build\outputs\apk\release\app-release-unsigned.apk'
+    }
+    $dstApk = Join-Path $root 'dist\LISA-V1.0.2-android.apk'
 } else {
     $srcApk = Join-Path $root 'packaging\android\app\build\outputs\apk\debug\app-debug.apk'
-    $dstApk = Join-Path $root 'dist\LISA-V1.0.1-debug.apk'
+    $dstApk = Join-Path $root 'dist\LISA-V1.0.2-debug.apk'
 }
 Copy-Item -Force $srcApk $dstApk
 Write-Host "Built APK: $dstApk"

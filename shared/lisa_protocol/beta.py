@@ -23,10 +23,10 @@ class BetaMessage(BaseModel):
 class BetaConversationRecord(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    schema_version: str = "1.0.1"
+    schema_version: str = "1.0.2"
     conversation_id: str = Field(min_length=1, max_length=128)
     platform: PlatformType
-    app_version: str = "1.0.1"
+    app_version: str = "1.0.2"
     model: str = "unknown"
     provider: str = "unknown"
     metadata: dict[str, Any] = Field(default_factory=dict)
@@ -46,5 +46,5 @@ class BetaSessionRequest(BaseModel):
     user_ref: str = Field(min_length=1, max_length=128)
     device_fingerprint: str = Field(min_length=1, max_length=128)
     platform: PlatformType
-    app_version: str = "1.0.1"
+    app_version: str = "1.0.2"
     display_name: str = "Beta Tester"

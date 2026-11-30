@@ -6,15 +6,28 @@
 
 <a href="docs/LISA-V1.0-Architecture.pdf"><img src="https://img.shields.io/badge/Architecture-PDF%20Blueprint-a61e3f?style=for-the-badge&logo=adobeacrobatreader&logoColor=white" alt="Architecture PDF"/></a>
 <a href="docs/notices/KC-NOT-2026-003.md"><img src="https://img.shields.io/badge/Notice-KC--NOT--2026--003-1b0a12?style=for-the-badge&logo=readthedocs&logoColor=f2c499" alt="Official Notice"/></a>
-<img src="https://img.shields.io/badge/Status-Active%20Development%20(Pre--Release%20%C2%B7%20v1.0.1)-6b1028?style=for-the-badge" alt="Status"/>
+<img src="https://img.shields.io/badge/Status-Active%20Development%20(Pre--Release%20%C2%B7%20v1.0.2)-6b1028?style=for-the-badge" alt="Status"/>
 <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20Android%20%7C%20macOS-08060a?style=for-the-badge&logo=windows&logoColor=white" alt="Platforms"/>
 <img src="https://img.shields.io/badge/Voice-GPT--SoVITS%20%7C%20Cloud%20%7C%20SAPI5-8b1232?style=for-the-badge&logo=waveform&logoColor=white" alt="Voice"/>
 
 <br/><br/>
 
-<img src="assets/readme/stickers.svg" alt="LISA V1.0.1 Feature Stickers" width="100%"/>
+<img src="assets/readme/stickers.svg" alt="LISA V1.0.2 Feature Stickers" width="100%"/>
 
 </div>
+
+<img src="assets/readme/wave-divider.svg" alt="" width="100%"/>
+
+## ⬇️ Direct Downloads (`v1.0.2` · Windows · Android · macOS)
+
+> Every official LISA release includes verified SHA-256 checksums and built-in **In-App Updates** (**Settings -> App Updates** or top-right **Update** badge when a new release ships).
+
+| Platform | Package | Direct GitHub Release Link |
+| :--- | :--- | :--- |
+| **Windows 10/11 (x64)** | Standalone `.exe` | [`LISA-V1.0.2-win64.exe`](https://github.com/psychspy7/LISA-/releases/download/v1.0.2/LISA-V1.0.2-win64.exe) |
+| **Android 8+ (ARM64/Universal)** | Signed Installable `.apk` | [`LISA-V1.0.2-android.apk`](https://github.com/psychspy7/LISA-/releases/download/v1.0.2/LISA-V1.0.2-android.apk) *(Debug build: [`LISA-V1.0.2-debug.apk`](https://github.com/psychspy7/LISA-/releases/download/v1.0.2/LISA-V1.0.2-debug.apk))* |
+| **macOS 12+ (Apple Silicon / Intel)** | Native `.app` Archive | [`LISA-V1.0.2-macos.zip`](https://github.com/psychspy7/LISA-/releases/download/v1.0.2/LISA-V1.0.2-macos.zip) |
+| **Verification** | SHA-256 Checksums | [`SHA256SUMS.txt`](https://github.com/psychspy7/LISA-/releases/download/v1.0.2/SHA256SUMS.txt) · [All Releases](https://github.com/psychspy7/LISA-/releases/latest) |
 
 <img src="assets/readme/wave-divider.svg" alt="" width="100%"/>
 
@@ -39,7 +52,7 @@
 
 ```mermaid
 flowchart TB
-    subgraph Clients["LISA V1.0.1 Clients (Windows .exe · Android .apk · macOS .app · Web)"]
+    subgraph Clients["LISA V1.0.2 Clients (Windows .exe · Android .apk · macOS .app · Web)"]
         Splash["Animated Kitty Corp Intro Video + Flagship Crest"]
         Stage["PixiJS 8 2.5D Stage (12x16 Mesh + Parallax + A/I/U/E/O Lip-Sync)"]
         Splash --> Stage
@@ -82,13 +95,13 @@ uv sync --extra dev
 ### Build Windows Standalone `.exe`
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1
-# Output: dist\LISA-V1.0.1-win64.exe
+# Output: dist\LISA-V1.0.2-win64.exe
 ```
 
 ### Build Android `.apk`
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build_android.ps1
-# Output: dist\LISA-V1.0.1-debug.apk  (pass -Release for unsigned release APK)
+# Output: dist\LISA-V1.0.2-debug.apk  (pass -Release for signed LISA-V1.0.2-android.apk)
 ```
 
 ### Build macOS `.app`
@@ -150,7 +163,7 @@ LISA Beta includes a production-oriented centralized backend (`beta_backend/`) a
 - Third-party technologies and APIs, where used, remain subject to their respective licences and terms. No patents, registrations, certifications, trademarks, or statutory IP protections are claimed.
 
 <div align="center">
-  <img src="assets/icon/lisa-v1-128.png" width="64" height="64" alt="LISA V1.0.1 Crest"/><br/>
+  <img src="assets/icon/lisa-v1-128.png" width="64" height="64" alt="LISA V1.0.2 Crest"/><br/>
   <strong>KITTY CORP · KITTY LABS · LISA (Ref: KC-NOT-2026-003)</strong><br/>
   <sub>Support: support@thekittycorp.com · Virat Anand (Founder & CEO) & Aman (Co-Founder & CTO)</sub>
 </div>

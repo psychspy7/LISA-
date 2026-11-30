@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "lisa-companion"
-version = "1.0.1"
-description = "LISA V1.0.1 (Kitty Corp) — Flagship Unified Desktop, Web & Mobile AI Companion"
+version = "1.0.2"
+description = "LISA V1.0.2 (Kitty Corp) — Flagship Unified Desktop, Web & Mobile AI Companion"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [

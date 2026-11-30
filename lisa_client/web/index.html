@@ -3,21 +3,21 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LISA V1.0.1 — KITTY CORP</title>
+  <title>LISA V1.0.2 — KITTY CORP</title>
   <link rel="icon" href="favicon.ico" type="image/x-icon">
   <link rel="stylesheet" href="css/stage.css">
 </head>
 <body>
   <div id="stage-shell">
-    <!-- Animated LISA V1.0.1 x KITTY CORP Flagship Boot Loading Screen -->
-    <div id="boot-splash" data-testid="boot-splash" class="boot-splash" role="status" aria-label="LISA V1.0.1 Loading">
+    <!-- Animated LISA V1.0.2 x KITTY CORP Flagship Boot Loading Screen -->
+    <div id="boot-splash" data-testid="boot-splash" class="boot-splash" role="status" aria-label="LISA V1.0.2 Loading">
       <div class="splash-aura-ring splash-ring-outer" aria-hidden="true"></div>
       <div class="splash-aura-ring splash-ring-inner" aria-hidden="true"></div>
       <div class="splash-card">
         <div class="splash-brand-row">
-          <img id="splash-emblem" src="assets/lisa-icon-256.png" alt="LISA V1.0.1 Emblem" class="splash-emblem">
+          <img id="splash-emblem" src="assets/lisa-icon-256.png" alt="LISA V1.0.2 Emblem" class="splash-emblem">
           <div class="splash-titles">
-            <span class="splash-kicker">KITTY CORP FLAGSHIP · V1.0.1</span>
+            <span class="splash-kicker">KITTY CORP FLAGSHIP · V1.0.2</span>
             <h1 class="splash-title">LISA <span>× KITTY AI</span></h1>
           </div>
         </div>
@@ -114,9 +114,10 @@
       </div>
     </div>
 
-    <!-- Version Compatibility Upgrade Banner (426 Upgrade Required) -->
+    <!-- Version Compatibility / New Release Update Banner -->
     <div id="update-required-banner" class="update-banner is-hidden" data-testid="update-required-banner" role="alert">
-      <span id="update-required-text">A newer version of LISA Beta is required to connect to the backend.</span>
+      <span id="update-required-text">A newer version of LISA is available.</span>
+      <button id="banner-update-now-btn" type="button" class="primary-btn update-banner-btn" data-testid="banner-update-now-btn">Update Now</button>
     </div>
 
     <div id="pixi-container"></div>
@@ -125,6 +126,7 @@
     <header id="top-hud">
       <span id="status-dot" class="status-dot offline"></span>
       <span id="conn-label">Offline</span>
+      <button id="update-hud-btn" class="hud-btn update-hud-btn is-hidden" data-testid="update-hud-btn" aria-label="Update LISA" title="New LISA update ready">Update</button>
       <button id="owner-btn" class="hud-btn" data-testid="owner-btn" aria-label="Owner Login">Owner</button>
       <button id="settings-btn" class="hud-btn" data-testid="settings-btn" aria-label="Settings">Settings</button>
     </header>
@@ -343,6 +345,19 @@
           <button id="memory-add-btn" type="button" class="secondary-btn">Add</button>
         </div>
         <div id="memory-list">Owner login required to manage deliberate memories.</div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-section-title">App Updates (Android · Windows · macOS)</div>
+        <div class="field-row">
+          <span>Installed Version</span>
+          <span id="update-version-badge" class="beta-status-badge">v1.0.2</span>
+        </div>
+        <div id="update-status-text" class="update-status-text">Checks GitHub Releases for signed Android APKs, Windows .exe, and macOS .app updates.</div>
+        <div class="field-row" style="gap:8px;flex-wrap:wrap;">
+          <button id="check-update-btn" type="button" class="secondary-btn" data-testid="check-update-btn">Check for Updates</button>
+          <button id="install-update-btn" type="button" class="primary-btn" data-testid="install-update-btn" disabled>Up to Date</button>
+        </div>
       </div>
 
       <div class="drawer-section">

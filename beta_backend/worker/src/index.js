@@ -274,7 +274,7 @@ export function createBetaWorkerApp({ store = null, r2 = null, fetchImpl = fetch
           {
             status: dbHealth.ok ? "ok" : "degraded",
             service: "lisa-beta-gateway",
-            version: String(env.APP_VERSION || "1.0.1"),
+            version: String(env.APP_VERSION || "1.0.2"),
             min_supported_version: runtimeCfg.min_supported_version,
             consent_policy_version: runtimeCfg.consent_policy_version,
             maintenance_mode: runtimeCfg.maintenance_mode,
@@ -309,7 +309,7 @@ export function createBetaWorkerApp({ store = null, r2 = null, fetchImpl = fetch
         const activeModel = models.find((m) => m.is_active) || models[0] || null;
         return jsonResp(
           {
-            app_version: String(env.APP_VERSION || "1.0.1"),
+            app_version: String(env.APP_VERSION || "1.0.2"),
             min_supported_version: runtimeCfg.min_supported_version,
             consent_policy_version: runtimeCfg.consent_policy_version,
             maintenance_mode: runtimeCfg.maintenance_mode,
@@ -328,7 +328,7 @@ export function createBetaWorkerApp({ store = null, r2 = null, fetchImpl = fetch
         const providers = await activeStore.getProviders();
         return jsonResp(
           {
-            version: String(env.APP_VERSION || "1.0.1"),
+            version: String(env.APP_VERSION || "1.0.2"),
             routing_priority: providers
               .filter((p) => p.enabled && !p.maintenance_disabled)
               .sort((a, b) => a.priority - b.priority)
@@ -364,7 +364,7 @@ export function createBetaWorkerApp({ store = null, r2 = null, fetchImpl = fetch
           user_id: user.id,
           device_fingerprint: String(body.device_fingerprint).slice(0, 128),
           platform,
-          app_version: String(body.app_version || "1.0.1").slice(0, 32),
+          app_version: String(body.app_version || "1.0.2").slice(0, 32),
         });
         const latestConsent = await activeStore.getLatestConsent(user.id);
         const consented =
@@ -612,11 +612,11 @@ export function createBetaWorkerApp({ store = null, r2 = null, fetchImpl = fetch
 
         mergedMessages.sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)));
         const record = {
-          schema_version: "1.0.1",
+          schema_version: "1.0.2",
           conversation_id: String(body.conversation_id),
           user_id: user.id,
           platform,
-          app_version: String(body.app_version || "1.0.1"),
+          app_version: String(body.app_version || "1.0.2"),
           model: String(body.model || "unknown"),
           provider: String(body.provider || "unknown"),
           consented: true,
@@ -736,11 +736,11 @@ export function createBetaWorkerApp({ store = null, r2 = null, fetchImpl = fetch
               });
             }
             const rec = {
-              schema_version: "1.0.1",
+              schema_version: "1.0.2",
               conversation_id: convId,
               user_id: user.id,
               platform,
-              app_version: String(body.app_version || "1.0.1"),
+              app_version: String(body.app_version || "1.0.2"),
               model: result.model,
               provider: result.provider,
               consented: true,

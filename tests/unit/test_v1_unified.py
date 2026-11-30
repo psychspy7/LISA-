@@ -46,15 +46,15 @@ def test_unified_server_routes_and_kitty_sse(tmp_path: Path, monkeypatch) -> Non
     with TestClient(app) as client:
         h = client.get("/api/health")
         assert h.status_code == 200
-        assert h.json()["version"] == "1.0.1"
+        assert h.json()["version"] == "1.0.2"
 
         h1 = client.get("/api/v1/health")
         assert h1.status_code == 200
-        assert h1.json()["version"] == "1.0.1"
+        assert h1.json()["version"] == "1.0.2"
 
         models = client.get("/api/v1/models")
         assert models.status_code == 200
-        assert models.json()["version"] == "1.0.1"
+        assert models.json()["version"] == "1.0.2"
         assert len(models.json()["llm"]) >= 8
 
         corp = client.get("/api/v1/corp")
@@ -70,7 +70,7 @@ def test_unified_server_routes_and_kitty_sse(tmp_path: Path, monkeypatch) -> Non
         # Verify proactive loop emits full ai_begin + tts_audio + ai_end without error
         tok = client.post("/api/v1/auth/login", json={"role": "visitor"}).json()["token"]
         with client.websocket_connect(f"/ws/v1/dialog?token={tok}") as ws:
-            ws.send_json({"type": "hello", "client_version": "1.0.1", "capabilities": {}})
+            ws.send_json({"type": "hello", "client_version": "1.0.2", "capabilities": {}})
             assert ws.receive_json()["type"] == "ready"
             ws.send_json({"type": "speech_done", "turn_id": "seed"})
             pro_types: list[str] = []

@@ -1,17 +1,34 @@
-name: LISA V1.0.1 Multi-Platform Release
+name: LISA Multi-Platform Release
 
 on:
   workflow_dispatch:
   push:
     tags:
-      - "v1.*"
-      - "v1.0.1"
+      - "v*"
 
 permissions:
   contents: write
 
 jobs:
+  verify-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run Worker & Python Unit Suites
+        run: |
+          node --test beta_backend/worker/test/worker.test.mjs
+          python3 -m pip install --upgrade pip
+          pip3 install -e ".[dev]"
+          pytest tests/unit -v --tb=short
+
   build-windows:
+    needs: verify-tests
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,15 +39,16 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e . pyinstaller
-      - name: Build & smoke-test LISA-V1.0.1-win64.exe
+      - name: Build & smoke-test Windows EXE
         shell: pwsh
         run: ./scripts/build_windows.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: LISA-V1.0.1-Windows
-          path: dist/LISA-V1.0.1-win64.exe
+          name: LISA-Windows
+          path: dist/LISA-V*-win64.exe
 
   build-android:
+    needs: verify-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,6 +56,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Decode optional Release Keystore (falls back cleanly to debug signing)
+        env:
+          LISA_ANDROID_KEYSTORE_B64: ${{ secrets.LISA_ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$LISA_ANDROID_KEYSTORE_B64" ]; then
+            echo "$LISA_ANDROID_KEYSTORE_B64" | base64 --decode > /tmp/lisa-release.jks
+            echo "LISA_KEYSTORE_PATH=/tmp/lisa-release.jks" >> "$GITHUB_ENV"
+          fi
       - name: Bootstrap Gradle 8.13, Android SDK 35 & sync web stage assets
         run: |
           if python3 -c "import PIL" >/dev/null 2>&1; then
@@ -71,19 +97,28 @@ jobs:
           rm -rf /tmp/gradle
           unzip -q /tmp/gradle-8.13.zip -d /tmp/gradle
           echo "/tmp/gradle/gradle-8.13/bin" >> "$GITHUB_PATH"
-      - name: Build Debug & Release Unsigned APKs
+      - name: Build Signed Android APKs
+        env:
+          LISA_KEYSTORE_PASSWORD: ${{ secrets.LISA_KEYSTORE_PASSWORD }}
+          LISA_KEY_ALIAS: ${{ secrets.LISA_KEY_ALIAS }}
+          LISA_KEY_PASSWORD: ${{ secrets.LISA_KEY_PASSWORD }}
         run: |
+          VER="${GITHUB_REF_NAME#v}"
+          if [ -z "$VER" ] || [ "$GITHUB_REF_NAME" = "main" ]; then VER="1.0.2"; fi
+          CODE=$(( $(echo "$VER" | awk -F. '{print $1*100 + $2*10 + $3}') - 99 ))
+          if [ "$CODE" -lt 3 ]; then CODE=3; fi
           cd packaging/android
-          gradle --no-daemon assembleDebug assembleRelease -PlisaVersionName=1.0.1 -PlisaVersionCode=2
+          gradle --no-daemon assembleDebug assembleRelease "-PlisaVersionName=$VER" "-PlisaVersionCode=$CODE"
           mkdir -p ../../dist
-          cp app/build/outputs/apk/debug/app-debug.apk ../../dist/LISA-V1.0.1-debug.apk
-          cp app/build/outputs/apk/release/app-release-unsigned.apk ../../dist/LISA-V1.0.1-release-unsigned.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "../../dist/LISA-V${VER}-debug.apk"
+          cp app/build/outputs/apk/release/app-release.apk "../../dist/LISA-V${VER}-android.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: LISA-V1.0.1-Android-APK
-          path: dist/LISA-V1.0.1-*.apk
+          name: LISA-Android-APK
+          path: dist/LISA-V*-*.apk
 
   build-macos:
+    needs: verify-tests
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -97,11 +132,14 @@ jobs:
       - name: Build & smoke-test LISA.app
         run: bash packaging/macos/build_macos_app.sh
       - name: Package macOS .app archive
-        run: ditto -c -k --sequesterRsrc --keepParent dist/LISA.app dist/LISA-V1.0.1-macos.zip
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          if [ -z "$VER" ] || [ "$GITHUB_REF_NAME" = "main" ]; then VER="1.0.2"; fi
+          ditto -c -k --sequesterRsrc --keepParent dist/LISA.app "dist/LISA-V${VER}-macos.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: LISA-V1.0.1-macOS
-          path: dist/LISA-V1.0.1-macos.zip
+          name: LISA-macOS
+          path: dist/LISA-V*-macos.zip
 
   publish-release:
     needs: [build-windows, build-android, build-macos]
@@ -127,5 +165,5 @@ jobs:
           else
             gh release create "$TAG" * \
               --title "LISA ${TAG} (Windows · Android · macOS)" \
-              --notes "Multi-platform pre-release build for ${TAG} (Windows x64 .exe, Android Debug & Release-Unsigned APKs, macOS .app archive, and SHA256SUMS.txt)."
+              --notes "Multi-platform build for ${TAG}: signed installable Android APKs (LISA-V*-android.apk & debug.apk), Windows x64 .exe, macOS .app archive, in-app self-updater across all 3 platforms, and SHA256SUMS.txt checksums."
           fi

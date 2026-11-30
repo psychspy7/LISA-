@@ -6,7 +6,7 @@ compatibility_date = "2026-04-01"
 binding = "AI"
 
 [vars]
-APP_NAME = "LISA V1.0.1 — KITTY AI Gateway"
+APP_NAME = "LISA V1.0.2 — KITTY AI Gateway"
 DEFAULT_CF_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8"
 
 # Optional Cloudflare secrets (configure via `wrangler secret put <NAME>`):

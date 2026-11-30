@@ -1,5 +1,5 @@
 /**
- * LISA V1.0.1 + KITTY AI Unified Cloudflare Worker Gateway.
+ * LISA V1.0.2 + KITTY AI Unified Cloudflare Worker Gateway.
  *
  * Self-contained edge gateway ported & streamlined from KITTY.AI-v2 architecture so
  * mobile APK / Web / Desktop clients can optionally run serverless edge AI via
@@ -41,7 +41,7 @@ export default {
       return json({
         status: "ok",
         service: "lisa-v1-kitty-gateway",
-        version: "1.0.1",
+        version: "1.0.2",
         workers_ai: Boolean(env.AI),
       });
     }

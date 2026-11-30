@@ -121,11 +121,11 @@ def append_or_update_training_files(training_root: Path, record: dict[str, Any])
             }
         )
     clean_record = {
-        "schema_version": record.get("schema_version", "1.0.1"),
+        "schema_version": record.get("schema_version", "1.0.2"),
         "conversation_id": conv_id,
         "user_id": record.get("user_id"),
         "platform": record.get("platform", "unknown"),
-        "app_version": record.get("app_version", "1.0.1"),
+        "app_version": record.get("app_version", "1.0.2"),
         "model": record.get("model", "unknown"),
         "provider": record.get("provider", "unknown"),
         "created_at": record.get("created_at"),

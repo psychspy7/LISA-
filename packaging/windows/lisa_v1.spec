@@ -42,7 +42,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="LISA-V1.0.1-win64",
+    name="LISA-V1.0.2-win64",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

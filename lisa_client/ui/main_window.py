@@ -81,7 +81,7 @@ class LisaMainWindow(QMainWindow):
         token: str | None = None,
     ) -> None:
         super().__init__()
-        self.setWindowTitle("LISA V1.0.1 — KITTY CORP")
+        self.setWindowTitle("LISA V1.0.2 — KITTY CORP")
 
         ui_assets = Path(__file__).resolve().parent / "assets" / "lisa.ico"
         if ui_assets.is_file():
@@ -134,6 +134,18 @@ class LisaMainWindow(QMainWindow):
             self.view.page().setFeaturePermission(origin, feature, policy)
 
         self.view.page().featurePermissionRequested.connect(_on_perm_req)
+
+        # Allow release/file downloads triggered inside desktop WebView cleanly into ~/Downloads
+        def _on_download(dl_item: Any) -> None:
+            try:
+                dl_dir = Path.home() / "Downloads"
+                dl_dir.mkdir(parents=True, exist_ok=True)
+                dl_item.setDownloadDirectory(str(dl_dir))
+                dl_item.accept()
+            except Exception as exc:
+                logger.warning("Download handler error: %s", exc)
+
+        self.view.page().profile().downloadRequested.connect(_on_download)
 
         def _on_loaded(_ok: bool) -> None:
             self.view.page().runJavaScript(
