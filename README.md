@@ -127,6 +127,22 @@ Restart or query `GET /api/v1/models` to expose newly added models automatically
 
 <img src="assets/readme/wave-divider.svg" alt="" width="100%"/>
 
+## 🛰️ LISA Beta Infrastructure, Admin Panel & Training Pipeline
+
+LISA Beta includes a production-oriented centralized backend (`beta_backend/`) and private PC synchronization pipeline (`pc_sync/`) connecting Android, Windows, and macOS clients with explicit consent enforcement:
+
+- **Cloudflare Worker API Gateway + Multi-Provider AI Router** ([`beta_backend/worker/`](beta_backend/worker/)): Failover routing (`Groq -> Cloudflare Workers AI -> OpenRouter`), circuit breaker, rate limiting, `426 Upgrade Required` client version gating, secret redaction, and live SPA Admin Dashboard at `/admin`.
+- **Supabase PostgreSQL + RLS + Cloudflare R2** ([`beta_backend/supabase/`](beta_backend/supabase/)): Structured metadata, consent audit trail, and private R2 JSON archives (`lisa-beta/conversations/`).
+- **Mandatory Beta Consent Screen**: Displayed before entry on Android, Windows, and macOS (`AGREE & ENTER` / `CANCEL`), plus withdrawal & deletion workflows.
+- **Cloudflare Tunnel + PC Sync + 6-Stage Training Pipeline** ([`pc_sync/`](pc_sync/)): Outbound-only sync into `LISA-TRAINING/` generating `training.md`, `training.jsonl`, analytics, evaluation splits, and approval-gated dataset versions.
+
+### Beta Setup & Architecture Guides
+- [`.env.example`](.env.example) · [Backend Setup](docs/BACKEND_SETUP.md) · [Cloudflare Worker Setup](docs/CLOUDFLARE_SETUP.md) · [Supabase Setup](docs/SUPABASE_SETUP.md)
+- [Cloudflare R2 Storage](docs/R2_SETUP.md) · [Cloudflare Tunnel (`cloudflared`)](docs/TUNNEL_SETUP.md) · [PC Sync Setup](docs/PC_SYNC_SETUP.md)
+- [Admin Panel (`/admin`)](docs/ADMIN_PANEL.md) · [Beta Data Policy](docs/BETA_DATA_POLICY.md) · [Training Pipeline](docs/TRAINING_PIPELINE.md)
+
+<img src="assets/readme/wave-divider.svg" alt="" width="100%"/>
+
 ## 📜 Important Disclosures & Non-Affiliation (`KC-NOT-2026-003`)
 
 - All research and implementation are conducted **independently** by **KITTY CORP · KITTY LABS**, informed by publicly available desktop companion concepts (such as Amica), with **no implied ownership or affiliation with any third-party project**.

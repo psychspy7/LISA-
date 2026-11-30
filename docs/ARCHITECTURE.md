@@ -58,3 +58,14 @@ Target hardware: **HP 15s (Core i3-1315U, 7.65 GiB usable RAM, Intel UHD integra
 3. **Secret Masking**: `GET /api/v1/settings` returns `MaskedProviderSettings` (`configured_keys` booleans and `"••••XXXX"` suffixes) — raw provider keys are write-only via server `.env` or `PUT /api/v1/settings`.
 4. **Memory Secret Guard**: `MemoryCreateRequest` rejects strings matching known API key or bearer patterns before persistence.
 5. **Camera Consent**: Webcam capture is off by default (`camera_consent = False`), rate-limited (`<= 1 fps`), and raw frames are never persisted on disk.
+
+---
+
+## Centralized LISA Beta Architecture (`beta_backend/` + `pc_sync/`)
+
+For controlled beta testing across Windows, macOS, and Android, LISA connects to an independent Cloudflare-centered backend (`lisa-beta-gateway`):
+
+1. **Client Consent & Offline Queue (`lisa_client/`)**: First-launch consent modal (`AGREE & ENTER` / `CANCEL`) blocks collection until explicitly approved; offline turns queue locally (`lisa_beta_queue_v1` / `beta_queue.json`) and upload idempotently once online.
+2. **Cloudflare Worker Gateway (`beta_backend/worker/`)**: Serves `/api/v1/*` and `/admin`, verifies consent/version headers (`403 CONSENT_REQUIRED` / `426 Upgrade Required`), routes AI inference cleanly across **Groq -> Cloudflare Workers AI -> OpenRouter** with circuit-breaker failover, and scrubs accidental secrets prior to persistence.
+3. **Supabase + Cloudflare R2 (`beta_backend/supabase/`)**: Stores structured user/consent/device/config/metric/audit rows in RLS-locked Supabase PostgreSQL and stores full conversation objects privately in Cloudflare R2 (`lisa-beta/conversations/YYYY-MM-DD/<user_id>/<conv_id>.json`).
+4. **Cloudflare Tunnel + PC Sync (`pc_sync/`)**: Syncs authorized R2 archives and delete cascades to the developer's private `LISA-TRAINING/` directory over an authenticated outbound tunnel (`cloudflared`), incrementally maintaining `training.md`, `training.jsonl`, and running the 6-stage training preparation pipeline.

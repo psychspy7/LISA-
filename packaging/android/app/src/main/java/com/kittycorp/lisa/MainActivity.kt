@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
+import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -76,6 +77,28 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+
+            addJavascriptInterface(
+                object {
+                    @JavascriptInterface
+                    fun getPlatform(): String = "android"
+
+                    @JavascriptInterface
+                    fun getAppVersion(): String {
+                        return try {
+                            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.1"
+                        } catch (_: Exception) {
+                            "1.0.1"
+                        }
+                    }
+
+                    @JavascriptInterface
+                    fun closeApp() {
+                        runOnUiThread { finishAffinity() }
+                    }
+                },
+                "LisaAndroid",
+            )
         }
 
         setContentView(webView)

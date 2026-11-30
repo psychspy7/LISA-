@@ -1,0 +1,11 @@
+# Cloudflare Tunnel (`cloudflared`) configuration template for LISA Beta Primary PC
+# Replace <YOUR_TUNNEL_ID> and <YOUR_DOMAIN> with your own Cloudflare Zero Trust tunnel values.
+# Never expose 0.0.0.0 or open router firewall ports — binds strictly to 127.0.0.1:8780.
+
+tunnel: <YOUR_TUNNEL_ID>
+credentials-file: C:\Users\HP\.cloudflared\<YOUR_TUNNEL_ID>.json
+
+ingress:
+  - hostname: pc-sync-private.<YOUR_DOMAIN>
+    service: http://127.0.0.1:8780
+  - service: http_status:404

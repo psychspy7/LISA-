@@ -461,7 +461,8 @@ def test_t1_f13_04_clean_git_working_tree(lisa_root: Path) -> None:
     bad_runtime = [
         line
         for line in res.stdout.splitlines()
-        if any(tok in line.lower() for tok in (".db", ".sqlite", "owner_auth", ".log", ".env", "__pycache__"))
+        if not line.strip().endswith(".env.example")
+        and any(tok in line.lower() for tok in (".db", ".sqlite", "owner_auth", ".log", ".env", "__pycache__"))
     ]
     assert not bad_runtime, f"[E2E][{tid}] Runtime/temp artifacts dirtying git status: {bad_runtime}"
 

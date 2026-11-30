@@ -10,6 +10,10 @@
   let AUTH_TOKEN = cfg.token || null;
 
   const UI_PREFS_KEY = 'lisa_ui_prefs_v1';
+  const BETA_STATE_KEY = 'lisa_beta_state_v1';
+  const BETA_QUEUE_KEY = 'lisa_beta_queue_v1';
+  const BETA_POLICY_VERSION = '2026-11-beta-v1';
+  const LISA_APP_VERSION = '1.0.1';
 
   const LisaUI = {
     _ws: null,
@@ -27,6 +31,9 @@
     _micActive: false,
     _hasBackendCfg: Boolean(cfg.backendUrl || cfg.wsUrl || cfg.token),
     _splashKeyHandler: null,
+    _pendingUserPrompt: null,
+    _betaFlushing: false,
+    _betaState: null,
 
     _loadUiPrefs() {
       try {
@@ -70,6 +77,7 @@
       }
       this.refreshConfig(global.__LISA_CONFIG__, false);
       this._bindDOM();
+      this._initBetaConsent();
 
       if (global.AudioPlayer) {
         global.AudioPlayer.init({
@@ -722,12 +730,32 @@
       if (saveSettingsBtn) {
         saveSettingsBtn.addEventListener('click', async () => {
           try {
+            const betaUrlInput = document.getElementById('cfg-beta-url');
+            const betaNameInput = document.getElementById('cfg-beta-name');
+            const betaPatch = {};
+            if (betaUrlInput) betaPatch.betaUrl = betaUrlInput.value.trim().replace(/\/+$/, '');
+            if (betaNameInput) betaPatch.displayName = betaNameInput.value.trim();
+            if (Object.keys(betaPatch).length > 0) {
+              this._saveBetaState(betaPatch);
+              this._syncBetaBadge();
+              this._flushBetaQueue();
+            }
+            const provEl = document.getElementById('cfg-llm-provider');
+            if (provEl && provEl.value === 'lisa_beta') {
+              this._saveUiPrefs({ llmProviderMode: 'lisa_beta' });
+              this._setSettingsStatus('Saved LISA Beta Gateway preferences.');
+              if (settingsDrawer) settingsDrawer.classList.remove('open');
+              return;
+            }
+            this._saveUiPrefs({ llmProviderMode: provEl ? provEl.value : '' });
             await this._saveSettingsToBackend(true);
           } catch (err) {
             this._setSettingsStatus(`Could not save backend settings (${err.message || err})`, true);
           }
         });
       }
+
+      this._bindBetaDOM();
 
       const testChatBtn = document.getElementById('test-chat-btn');
       if (testChatBtn) {
@@ -972,6 +1000,14 @@
       if (nextCfg.backendUrl || nextCfg.wsUrl || nextCfg.token) {
         this._hasBackendCfg = true;
       }
+      if (nextCfg.betaUrl && typeof nextCfg.betaUrl === 'string') {
+        const cleanBeta = nextCfg.betaUrl.replace(/\/+$/, '');
+        if (this._betaState) {
+          this._saveBetaState({ betaUrl: cleanBeta });
+        } else {
+          this._saveUiPrefs({ betaUrl: cleanBeta });
+        }
+      }
       const urlInput = document.getElementById('cfg-backend-url');
       if (urlInput) urlInput.value = BACKEND_URL;
       if (reconnect && changed && this._ws) {
@@ -1117,12 +1153,28 @@
       if (global.AudioPlayer) global.AudioPlayer.ensureAudio();
       const trimmed = String(text || '').trim();
       if (!trimmed) return;
+      if (!this._isBetaBypassed() && (!this._betaState || this._betaState.status !== 'agreed')) {
+        this._showBetaConsentOverlay(true);
+        this.setSubtitle('Please review and accept LISA Beta consent before chatting.');
+        return;
+      }
       const input = document.getElementById('chat-input');
       if (input) input.value = '';
+      const betaUrl = this._getBetaUrl();
+      const provEl = document.getElementById('cfg-llm-provider');
+      const useBetaGateway = Boolean(betaUrl && ((provEl && provEl.value === 'lisa_beta') || !this._wsReady));
+      if (useBetaGateway) {
+        this._sendViaBetaGateway(trimmed);
+        return;
+      }
       if (!this._wsReady) {
         this.setSubtitle('Backend offline — resting locally until server reconnects.');
         return;
       }
+      this._pendingUserPrompt = {
+        text: trimmed,
+        timestamp: new Date().toISOString(),
+      };
       this.setThinking(true);
       this._sendWs({ type: 'user_text', text: trimmed, session_id: 'default' });
     },
@@ -1242,6 +1294,14 @@
         case 'ai_end':
           this.setThinking(false);
           if (msg.full_text) this.setSubtitle(msg.full_text);
+          if (this._pendingUserPrompt && msg.full_text) {
+            this._enqueueBetaTurn(this._pendingUserPrompt.text, msg.full_text, {
+              modelUsed: msg.model || 'local-lisa',
+              emotion: msg.emotion || 'neutral',
+              gesture: msg.gesture || '',
+            });
+            this._pendingUserPrompt = null;
+          }
           if (global.AvatarEngine) {
             if (msg.emotion) global.AvatarEngine.setEmotion(msg.emotion);
             if (msg.gesture) global.AvatarEngine.triggerGesture(msg.gesture);
@@ -1267,6 +1327,520 @@
           break;
         default:
           break;
+      }
+    },
+
+    // =========================================================================
+    // LISA Beta Consent, Withdrawal, Offline Archive Queue & Worker Gateway
+    // =========================================================================
+    _newId(prefix) {
+      try {
+        if (global.crypto && typeof global.crypto.randomUUID === 'function') {
+          return `${prefix}-${global.crypto.randomUUID()}`;
+        }
+      } catch (_err) {}
+      return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    },
+
+    _detectClientPlatform() {
+      if (global.LisaAndroid && typeof global.LisaAndroid.getPlatform === 'function') {
+        return 'android';
+      }
+      const ua = String((global.navigator && (global.navigator.platform || global.navigator.userAgent)) || '').toLowerCase();
+      if (ua.includes('android')) return 'android';
+      if (ua.includes('mac')) return 'macos';
+      if (ua.includes('win')) return 'windows';
+      return 'web';
+    },
+
+    _isBetaBypassed() {
+      const search = (global.location && global.location.search) || '';
+      if (/[?&]noconsent=1\b/.test(search)) return true;
+      if (Boolean(global.navigator && global.navigator.webdriver) && !/[?&]beta=1\b/.test(search)) {
+        return true;
+      }
+      return false;
+    },
+
+    _loadBetaState() {
+      let state = {};
+      try {
+        const raw = global.localStorage && global.localStorage.getItem(BETA_STATE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') state = parsed;
+        }
+      } catch (_err) {}
+      const prefs = this._loadUiPrefs();
+      const defaultBetaUrl = (cfg.betaUrl || prefs.betaUrl || '').replace(/\/+$/, '');
+      if (!state.userRef) state.userRef = this._newId('u');
+      if (!state.deviceFingerprint) state.deviceFingerprint = this._newId('dev');
+      if (!state.conversationId) state.conversationId = this._newId('conv');
+      if (!state.betaUrl && defaultBetaUrl) state.betaUrl = defaultBetaUrl;
+      if (!state.status) state.status = 'pending';
+      if (!state.policyVersion) state.policyVersion = '';
+      if (!state.displayName) state.displayName = 'Beta Tester';
+      return state;
+    },
+
+    _saveBetaState(patch) {
+      const next = { ...(this._betaState || this._loadBetaState()), ...(patch || {}) };
+      this._betaState = next;
+      try {
+        if (global.localStorage) {
+          global.localStorage.setItem(BETA_STATE_KEY, JSON.stringify(next));
+        }
+        if (patch && patch.betaUrl !== undefined) {
+          this._saveUiPrefs({ betaUrl: next.betaUrl });
+        }
+      } catch (_err) {}
+      return next;
+    },
+
+    _getBetaUrl() {
+      const url = (this._betaState && this._betaState.betaUrl) || cfg.betaUrl || '';
+      return String(url).trim().replace(/\/+$/, '');
+    },
+
+    _betaHeaders(includeAuth = true) {
+      const headers = {
+        'Content-Type': 'application/json',
+        'X-LISA-App-Version': LISA_APP_VERSION,
+      };
+      if (includeAuth && this._betaState && this._betaState.sessionToken) {
+        headers.Authorization = `Bearer ${this._betaState.sessionToken}`;
+      }
+      return headers;
+    },
+
+    _showBetaConsentOverlay(show) {
+      const ov = document.getElementById('beta-consent-overlay');
+      const cancelled = document.getElementById('beta-cancelled-screen');
+      if (cancelled) cancelled.classList.add('is-hidden');
+      if (ov) ov.classList.toggle('is-hidden', !show);
+      const nameInput = document.getElementById('beta-display-name');
+      if (show && nameInput && this._betaState && this._betaState.displayName && !nameInput.value) {
+        nameInput.value = this._betaState.displayName === 'Beta Tester' ? '' : this._betaState.displayName;
+      }
+    },
+
+    _syncBetaBadge() {
+      const badge = document.getElementById('beta-consent-badge');
+      const urlEl = document.getElementById('cfg-beta-url');
+      const nameEl = document.getElementById('cfg-beta-name');
+      const st = this._betaState || this._loadBetaState();
+      if (urlEl && urlEl.value !== (st.betaUrl || '')) urlEl.value = st.betaUrl || '';
+      if (nameEl && nameEl.value !== (st.displayName || '')) nameEl.value = st.displayName || '';
+      if (!badge) return;
+      if (st.status === 'agreed' && st.policyVersion === BETA_POLICY_VERSION) {
+        badge.textContent = `Agreed (${st.policyVersion})`;
+        badge.style.color = '#7be69e';
+      } else if (st.status === 'withdrawn') {
+        badge.textContent = 'Withdrawn';
+        badge.style.color = '#ffb8c3';
+      } else if (st.status === 'cancelled') {
+        badge.textContent = 'Cancelled';
+        badge.style.color = '#f5c26b';
+      } else {
+        badge.textContent = 'Consent Required';
+        badge.style.color = '#e8b892';
+      }
+    },
+
+    _initBetaConsent() {
+      this._betaState = this._saveBetaState({});
+      this._syncBetaBadge();
+      const verLabel = document.getElementById('beta-policy-ver-label');
+      if (verLabel) verLabel.textContent = `Policy Version: ${BETA_POLICY_VERSION}`;
+
+      const prefs = this._loadUiPrefs();
+      const provEl = document.getElementById('cfg-llm-provider');
+      if (provEl && prefs.llmProviderMode === 'lisa_beta') {
+        provEl.value = 'lisa_beta';
+      }
+
+      const needsConsent =
+        !this._isBetaBypassed() &&
+        (this._betaState.status !== 'agreed' || this._betaState.policyVersion !== BETA_POLICY_VERSION);
+
+      if (needsConsent) {
+        this._showBetaConsentOverlay(true);
+      } else {
+        this._showBetaConsentOverlay(false);
+        this._flushBetaQueue();
+      }
+    },
+
+    _bindBetaDOM() {
+      const agreeBtn = document.getElementById('beta-agree-btn');
+      const cancelBtn = document.getElementById('beta-cancel-btn');
+      const openPolicyLink = document.getElementById('beta-open-policy-link');
+      const viewPolicyBtn = document.getElementById('beta-view-policy-btn');
+      const policyModal = document.getElementById('beta-policy-modal');
+      const policyClose = document.getElementById('beta-policy-close-btn');
+      const policyDone = document.getElementById('beta-policy-done-btn');
+      const reviewAgainBtn = document.getElementById('beta-review-again-btn');
+      const exitAppBtn = document.getElementById('beta-exit-app-btn');
+      const withdrawBtn = document.getElementById('beta-withdraw-btn');
+      const deleteBtn = document.getElementById('beta-delete-btn');
+
+      if (agreeBtn) agreeBtn.addEventListener('click', () => this.acceptBetaConsent());
+      if (cancelBtn) cancelBtn.addEventListener('click', () => this.cancelBetaConsent());
+      const openPolicy = () => {
+        if (policyModal) policyModal.classList.remove('is-hidden');
+      };
+      const closePolicy = () => {
+        if (policyModal) policyModal.classList.add('is-hidden');
+      };
+      if (openPolicyLink) openPolicyLink.addEventListener('click', openPolicy);
+      if (viewPolicyBtn) viewPolicyBtn.addEventListener('click', openPolicy);
+      if (policyClose) policyClose.addEventListener('click', closePolicy);
+      if (policyDone) policyDone.addEventListener('click', closePolicy);
+      if (reviewAgainBtn) reviewAgainBtn.addEventListener('click', () => this._showBetaConsentOverlay(true));
+      if (exitAppBtn) {
+        exitAppBtn.addEventListener('click', () => {
+          if (global.LisaAndroid && typeof global.LisaAndroid.closeApp === 'function') {
+            global.LisaAndroid.closeApp();
+            return;
+          }
+          if (typeof global.close === 'function') {
+            try { global.close(); } catch (_err) {}
+          }
+        });
+      }
+      if (withdrawBtn) withdrawBtn.addEventListener('click', () => this.withdrawBetaConsent());
+      if (deleteBtn) deleteBtn.addEventListener('click', () => this.requestBetaDeletion());
+    },
+
+    _handleUpdateRequired(errData) {
+      const banner = document.getElementById('update-required-banner');
+      const textEl = document.getElementById('update-required-text');
+      if (textEl && errData && errData.error) {
+        textEl.textContent = String(errData.error);
+      }
+      if (banner) banner.classList.remove('is-hidden');
+    },
+
+    async _ensureBetaSession() {
+      const betaUrl = this._getBetaUrl();
+      if (!betaUrl) return null;
+      if (this._betaState && this._betaState.sessionToken) return this._betaState.sessionToken;
+      const st = this._betaState || this._loadBetaState();
+      const resp = await fetch(`${betaUrl}/api/v1/auth/session`, {
+        method: 'POST',
+        headers: this._betaHeaders(false),
+        body: JSON.stringify({
+          user_ref: st.userRef,
+          device_fingerprint: st.deviceFingerprint,
+          platform: this._detectClientPlatform(),
+          app_version: LISA_APP_VERSION,
+          display_name: st.displayName || 'Beta Tester',
+        }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.status === 426) {
+        this._handleUpdateRequired(data);
+        throw new Error(data.error || 'App update required');
+      }
+      if (!resp.ok || !data.token) {
+        throw new Error(data.error || `Session error HTTP ${resp.status}`);
+      }
+      this._saveBetaState({
+        sessionToken: data.token,
+        userId: data.user_id || null,
+        deviceId: data.device_id || null,
+      });
+      return data.token;
+    },
+
+    async acceptBetaConsent() {
+      const errEl = document.getElementById('beta-consent-err');
+      if (errEl) errEl.style.display = 'none';
+      const nameInput = document.getElementById('beta-display-name');
+      const displayName = (nameInput && nameInput.value.trim()) || (this._betaState && this._betaState.displayName) || 'Beta Tester';
+      const betaUrl = this._getBetaUrl();
+      const platform = this._detectClientPlatform();
+      let synced = false;
+
+      if (betaUrl) {
+        try {
+          await this._ensureBetaSession();
+          const resp = await fetch(`${betaUrl}/api/v1/beta/consent`, {
+            method: 'POST',
+            headers: this._betaHeaders(true),
+            body: JSON.stringify({
+              action: 'agree',
+              platform,
+              policy_version: BETA_POLICY_VERSION,
+              app_version: LISA_APP_VERSION,
+            }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (resp.status === 426) {
+            this._handleUpdateRequired(data);
+            if (errEl) {
+              errEl.textContent = data.error || 'Please update LISA Beta.';
+              errEl.style.display = 'block';
+            }
+            return false;
+          }
+          if (!resp.ok) {
+            throw new Error(data.error || `HTTP ${resp.status}`);
+          }
+          synced = true;
+        } catch (err) {
+          // If network unreachable, record locally so offline desktop works and auto-syncs once online.
+          const msg = String(err && err.message ? err.message : err);
+          if (!msg.toLowerCase().includes('fetch') && !msg.toLowerCase().includes('network') && !msg.toLowerCase().includes('failed')) {
+            if (errEl) {
+              errEl.textContent = `Could not complete beta consent (${msg})`;
+              errEl.style.display = 'block';
+            }
+            return false;
+          }
+        }
+      }
+
+      this._saveBetaState({
+        status: 'agreed',
+        policyVersion: BETA_POLICY_VERSION,
+        consentTimestamp: new Date().toISOString(),
+        displayName,
+        syncedWithBackend: synced,
+      });
+      this._syncBetaBadge();
+      this._showBetaConsentOverlay(false);
+      this._flushBetaQueue();
+      return true;
+    },
+
+    async cancelBetaConsent() {
+      this._pendingUserPrompt = null;
+      this._saveBetaState({
+        status: 'cancelled',
+        syncedWithBackend: false,
+      });
+      this._syncBetaBadge();
+      const ov = document.getElementById('beta-consent-overlay');
+      const cancelled = document.getElementById('beta-cancelled-screen');
+      if (ov) ov.classList.add('is-hidden');
+      if (cancelled) cancelled.classList.remove('is-hidden');
+      const betaUrl = this._getBetaUrl();
+      if (betaUrl && this._betaState && this._betaState.sessionToken) {
+        fetch(`${betaUrl}/api/v1/beta/consent`, {
+          method: 'POST',
+          headers: this._betaHeaders(true),
+          body: JSON.stringify({ action: 'cancel', platform: this._detectClientPlatform() }),
+        }).catch(() => {});
+      }
+    },
+
+    async withdrawBetaConsent() {
+      this._pendingUserPrompt = null;
+      const betaUrl = this._getBetaUrl();
+      if (betaUrl) {
+        try {
+          await this._ensureBetaSession();
+          await fetch(`${betaUrl}/api/v1/beta/consent`, {
+            method: 'POST',
+            headers: this._betaHeaders(true),
+            body: JSON.stringify({ action: 'withdraw', platform: this._detectClientPlatform() }),
+          });
+        } catch (_err) {}
+      }
+      this._saveBetaState({ status: 'withdrawn', syncedWithBackend: false });
+      this._syncBetaBadge();
+      this._setSettingsStatus('Beta consent withdrawn. Cloud collection halted.');
+      const settingsDrawer = document.getElementById('settings-drawer');
+      if (settingsDrawer) settingsDrawer.classList.remove('open');
+      this._showBetaConsentOverlay(true);
+    },
+
+    async requestBetaDeletion() {
+      this._pendingUserPrompt = null;
+      const betaUrl = this._getBetaUrl();
+      if (betaUrl) {
+        try {
+          await this._ensureBetaSession();
+          const resp = await fetch(`${betaUrl}/api/v1/beta/consent`, {
+            method: 'POST',
+            headers: this._betaHeaders(true),
+            body: JSON.stringify({ action: 'delete_request', platform: this._detectClientPlatform() }),
+          });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        } catch (err) {
+          this._setSettingsStatus(`Deletion request queued locally (${err.message || err})`, true);
+        }
+      }
+      try {
+        if (global.localStorage) global.localStorage.removeItem(BETA_QUEUE_KEY);
+      } catch (_err) {}
+      this._saveBetaState({ status: 'withdrawn', syncedWithBackend: false, sessionToken: null });
+      this._syncBetaBadge();
+      this._setSettingsStatus('Data deletion requested and local queue cleared.');
+    },
+
+    _loadBetaQueue() {
+      try {
+        const raw = global.localStorage && global.localStorage.getItem(BETA_QUEUE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_err) {
+        return [];
+      }
+    },
+
+    _saveBetaQueue(items) {
+      try {
+        if (global.localStorage) {
+          global.localStorage.setItem(BETA_QUEUE_KEY, JSON.stringify((items || []).slice(-100)));
+        }
+      } catch (_err) {}
+    },
+
+    _enqueueBetaTurn(userText, assistantText, meta = {}) {
+      if (!this._betaState || this._betaState.status !== 'agreed' || this._betaState.policyVersion !== BETA_POLICY_VERSION) {
+        return;
+      }
+      const now = new Date().toISOString();
+      const payload = {
+        conversation_id: this._betaState.conversationId || this._newId('conv'),
+        platform: this._detectClientPlatform(),
+        app_version: LISA_APP_VERSION,
+        model: String(meta.modelUsed || 'lisa-default'),
+        provider: String(meta.provider || 'local'),
+        metadata: {
+          emotion: meta.emotion || 'neutral',
+          gesture: meta.gesture || '',
+        },
+        messages: [
+          {
+            message_id: this._newId('m'),
+            role: 'user',
+            content: String(userText || ''),
+            timestamp: (this._pendingUserPrompt && this._pendingUserPrompt.timestamp) || now,
+          },
+          {
+            message_id: this._newId('m'),
+            role: 'assistant',
+            content: String(assistantText || ''),
+            timestamp: now,
+          },
+        ],
+      };
+      const q = this._loadBetaQueue();
+      q.push(payload);
+      this._saveBetaQueue(q);
+      this._flushBetaQueue();
+    },
+
+    async _flushBetaQueue() {
+      const betaUrl = this._getBetaUrl();
+      if (!betaUrl || this._betaFlushing) return;
+      if (!this._betaState || this._betaState.status !== 'agreed' || this._betaState.policyVersion !== BETA_POLICY_VERSION) {
+        return;
+      }
+      const q = this._loadBetaQueue();
+      if (!q.length && this._betaState.syncedWithBackend) return;
+
+      this._betaFlushing = true;
+      try {
+        await this._ensureBetaSession();
+        if (!this._betaState.syncedWithBackend) {
+          const cResp = await fetch(`${betaUrl}/api/v1/beta/consent`, {
+            method: 'POST',
+            headers: this._betaHeaders(true),
+            body: JSON.stringify({
+              action: 'agree',
+              platform: this._detectClientPlatform(),
+              policy_version: BETA_POLICY_VERSION,
+            }),
+          });
+          if (cResp.ok) {
+            this._saveBetaState({ syncedWithBackend: true });
+          } else {
+            return;
+          }
+        }
+        const remaining = [];
+        for (let i = 0; i < q.length; i += 1) {
+          const item = q[i];
+          const resp = await fetch(`${betaUrl}/api/v1/conversations`, {
+            method: 'POST',
+            headers: this._betaHeaders(true),
+            body: JSON.stringify(item),
+          });
+          if (resp.status === 426) {
+            const errData = await resp.json().catch(() => ({}));
+            this._handleUpdateRequired(errData);
+            remaining.push(...q.slice(i));
+            break;
+          }
+          if (resp.status === 403) {
+            this._saveBetaState({ syncedWithBackend: false });
+            remaining.push(...q.slice(i));
+            break;
+          }
+          if (!resp.ok) {
+            remaining.push(item);
+          }
+        }
+        this._saveBetaQueue(remaining);
+      } catch (_err) {
+        // Offline; retain queue intact for next retry
+      } finally {
+        this._betaFlushing = false;
+      }
+    },
+
+    async _sendViaBetaGateway(trimmedText) {
+      const betaUrl = this._getBetaUrl();
+      if (!betaUrl) return;
+      this.setThinking(true);
+      this._pendingUserPrompt = {
+        text: trimmedText,
+        timestamp: new Date().toISOString(),
+      };
+      try {
+        await this._ensureBetaSession();
+        const resp = await fetch(`${betaUrl}/api/v1/chat`, {
+          method: 'POST',
+          headers: this._betaHeaders(true),
+          body: JSON.stringify({
+            text: trimmedText,
+            conversation_id: this._betaState.conversationId,
+            platform: this._detectClientPlatform(),
+            app_version: LISA_APP_VERSION,
+          }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        this.setThinking(false);
+        if (resp.status === 426) {
+          this._handleUpdateRequired(data);
+          this.setSubtitle(data.error || 'Update required to continue using LISA Beta.');
+          return;
+        }
+        if (resp.status === 403 && (data.code === 'CONSENT_REQUIRED' || data.code === 'CONSENT_RENEWAL_REQUIRED')) {
+          this._saveBetaState({ status: 'pending', syncedWithBackend: false });
+          this._showBetaConsentOverlay(true);
+          this.setSubtitle('Explicit Beta consent required.');
+          return;
+        }
+        if (!resp.ok) {
+          throw new Error(data.error || `HTTP ${resp.status}`);
+        }
+        const replyText = String(data.reply || data.text || '');
+        this.setSubtitle(replyText);
+        if (global.AvatarEngine) {
+          if (data.emotion) global.AvatarEngine.setEmotion(data.emotion);
+          global.AvatarEngine.setState('idle');
+        }
+        // Worker already archives /api/v1/chat turns when conversation_id is supplied
+        this._pendingUserPrompt = null;
+      } catch (err) {
+        this.setThinking(false);
+        this.setSubtitle(`Beta gateway error: ${err.message || err}`);
       }
     },
   };

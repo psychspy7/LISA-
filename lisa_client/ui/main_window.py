@@ -73,6 +73,7 @@ class LisaMainWindow(QMainWindow):
         self,
         *,
         backend_url: str,
+        beta_url: str = "",
         pet_mode: bool = False,
         always_on_top: bool = False,
         fullscreen: bool = False,
@@ -108,7 +109,12 @@ class LisaMainWindow(QMainWindow):
         self.setCentralWidget(self.view)
 
         ws_url = backend_url.replace("https://", "wss://").replace("http://", "ws://") + "/ws/v1/dialog"
-        cfg_json = json.dumps({"backendUrl": backend_url, "wsUrl": ws_url, "token": token})
+        cfg_json = json.dumps({
+            "backendUrl": backend_url,
+            "wsUrl": ws_url,
+            "token": token,
+            "betaUrl": beta_url,
+        })
 
         # Inject config at DocumentCreation so app.js reads exact backend URL/port before connecting
         cfg_script = QWebEngineScript()

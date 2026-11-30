@@ -41,6 +41,7 @@ Thumbs.db
 
 # Tooling & Android / Mobile build artifacts
 .tooling/
+LISA-TRAINING/
 packaging/android/.gradle/
 packaging/android/build/
 packaging/android/app/build/

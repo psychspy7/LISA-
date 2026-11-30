@@ -1,0 +1,32 @@
+name = "lisa-beta-gateway"
+main = "src/index.js"
+compatibility_date = "2026-04-01"
+
+[ai]
+binding = "AI"
+
+[[r2_buckets]]
+binding = "LISA_R2"
+bucket_name = "lisa-beta-archive"
+preview_bucket_name = "lisa-beta-archive-preview"
+
+[vars]
+ENVIRONMENT = "production"
+APP_VERSION = "1.0.1"
+MIN_SUPPORTED_APP_VERSION = "1.0.0"
+CURRENT_CONSENT_POLICY_VERSION = "2026-11-30.v1"
+BETA_RETENTION_DAYS = "90"
+CORS_ALLOW_ORIGINS = "*"
+# Non-secret public Supabase project URL (set real URL in wrangler.toml or Cloudflare Dashboard):
+# SUPABASE_URL = "https://your-project.supabase.co"
+
+# Required server-side secrets (NEVER commit values; set via `wrangler secret put <NAME>`):
+# - JWT_SIGNING_SECRET      (random 64-byte hex for session & admin JWTs)
+# - VAULT_MASTER_KEY        (random 32-byte base64 key for AES-GCM provider key vault)
+# - ADMIN_SETUP_SECRET      (one-time secret to create the initial admin user)
+# - PC_SYNC_SECRET          (shared secret for primary PC cloudflared sync agent)
+# - SUPABASE_SERVICE_ROLE_KEY
+# - GROQ_API_KEY
+# - CLOUDFLARE_API_TOKEN    (optional if using Workers AI [ai] binding)
+# - CLOUDFLARE_ACCOUNT_ID   (optional if using Workers AI [ai] binding)
+# - OPENROUTER_API_KEY

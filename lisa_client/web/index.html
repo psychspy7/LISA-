@@ -53,6 +53,72 @@
     <div id="stage-bg" aria-hidden="true"></div>
     <div id="stage-vignette" aria-hidden="true"></div>
 
+    <!-- Mandatory First-Launch LISA Beta Consent Overlay -->
+    <div id="beta-consent-overlay" class="beta-overlay is-hidden" data-testid="beta-consent-overlay" role="dialog" aria-modal="true" aria-labelledby="beta-consent-title">
+      <div class="beta-card">
+        <div class="beta-kicker">KITTY CORP · KITTY LABS · BETA PROGRAM</div>
+        <h2 id="beta-consent-title" class="beta-title">Welcome to LISA Beta</h2>
+        <div class="beta-copy">
+          <p>You're participating in an early testing program that helps us improve LISA.</p>
+          <p>By choosing <strong>Agree &amp; Enter</strong>, you explicitly consent to the collection and storage of your conversations and associated usage data for research, analysis and AI training-data preparation.</p>
+          <p>Your conversations may be securely processed and stored on our cloud infrastructure and synchronized with the developer's authorized private computer.</p>
+          <p>Authorized administrators may review the collected data for research, debugging and training purposes.</p>
+          <p class="beta-warning">Do not share passwords, API keys, financial credentials or other highly sensitive information in beta conversations.</p>
+          <p>You can review the complete data policy, retention rules and withdrawal process before proceeding.</p>
+        </div>
+        <div class="beta-optional-row">
+          <label for="beta-display-name">Display Name (optional)</label>
+          <input id="beta-display-name" data-testid="beta-display-name" class="field-input" type="text" placeholder="Beta Tester" autocomplete="off">
+        </div>
+        <div class="beta-meta-row">
+          <span id="beta-policy-ver-label">Policy Version: 2026-11-beta-v1</span>
+          <button id="beta-open-policy-link" type="button" class="beta-link-btn" data-testid="beta-open-policy-link">Review Data Policy &amp; Withdrawal Process</button>
+        </div>
+        <div id="beta-consent-err" class="beta-error" style="display:none;"></div>
+        <div class="beta-actions">
+          <button id="beta-cancel-btn" type="button" class="beta-cancel-btn" data-testid="beta-cancel-btn">CANCEL</button>
+          <button id="beta-agree-btn" type="button" class="primary-btn beta-agree-btn" data-testid="beta-agree-btn">AGREE &amp; ENTER</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cancelled Beta State Screen -->
+    <div id="beta-cancelled-screen" class="beta-overlay is-hidden" data-testid="beta-cancelled-screen" role="dialog" aria-modal="true">
+      <div class="beta-card beta-card-compact">
+        <div class="beta-kicker">LISA BETA ACCESS PAUSED</div>
+        <h2 class="beta-title">Beta Consent Not Granted</h2>
+        <p class="beta-copy">You have not enrolled in LISA Beta. No conversations or usage data have been sent to cloud storage or the training pipeline.</p>
+        <div class="beta-actions">
+          <button id="beta-review-again-btn" type="button" class="primary-btn" data-testid="beta-review-again-btn">Review Beta Consent</button>
+          <button id="beta-exit-app-btn" type="button" class="beta-cancel-btn" data-testid="beta-exit-app-btn">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Complete Beta Data Policy & Withdrawal Modal -->
+    <div id="beta-policy-modal" class="beta-overlay is-hidden" data-testid="beta-policy-modal" role="dialog" aria-modal="true" aria-labelledby="beta-policy-title">
+      <div class="beta-card beta-policy-card">
+        <div class="beta-policy-header">
+          <h3 id="beta-policy-title">LISA Beta Data Policy, Retention &amp; Withdrawal</h3>
+          <button id="beta-policy-close-btn" type="button" class="hud-btn" aria-label="Close Policy">x</button>
+        </div>
+        <div class="beta-policy-body">
+          <p><strong>1. Scope of Collection:</strong> When enrolled, LISA records conversation turns, timestamps, non-identifying internal user/device IDs, selected model identifiers, and app version metadata.</p>
+          <p><strong>2. Storage &amp; Sync:</strong> Structured metadata and consent logs are stored in Supabase; full conversation records are archived privately in Cloudflare R2 and synchronized over an authenticated Cloudflare Tunnel to the developer's private workstation for quality curation and training preparation.</p>
+          <p><strong>3. Retention &amp; Review:</strong> Archived beta records follow configurable retention windows (default 180 days) and automated redaction/filtering for accidental secrets before entering training datasets.</p>
+          <p><strong>4. Withdrawal &amp; Deletion:</strong> You may withdraw consent or request full deletion anytime under <em>Settings &rarr; LISA Beta &amp; Privacy</em>. Withdrawing immediately halts new collection; requesting deletion cascades removal from R2 archives, Supabase indexes, and queued PC sync jobs.</p>
+        </div>
+        <div class="beta-actions">
+          <button id="beta-policy-done-btn" type="button" class="primary-btn">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Version Compatibility Upgrade Banner (426 Upgrade Required) -->
+    <div id="update-required-banner" class="update-banner is-hidden" data-testid="update-required-banner" role="alert">
+      <span id="update-required-text">A newer version of LISA Beta is required to connect to the backend.</span>
+    </div>
+
     <div id="pixi-container"></div>
 
     <!-- Top-right status & quick controls -->
@@ -129,6 +195,7 @@
         <div class="field-row">
           <label for="cfg-llm-provider">AI Provider</label>
           <select id="cfg-llm-provider" class="field-input">
+            <option value="lisa_beta">LISA Beta Gateway (Cloudflare Worker)</option>
             <option value="kitty_ai">KITTY AI (kitty-ai-v2)</option>
             <option value="offline">Offline Brain</option>
             <option value="cloudflare">Cloudflare Workers AI</option>
@@ -276,6 +343,27 @@
           <button id="memory-add-btn" type="button" class="secondary-btn">Add</button>
         </div>
         <div id="memory-list">Owner login required to manage deliberate memories.</div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-section-title">LISA Beta &amp; Privacy</div>
+        <div class="field-row">
+          <label for="cfg-beta-url">Beta Gateway URL</label>
+          <input id="cfg-beta-url" class="field-input" type="text" placeholder="https://lisa-beta-gateway.your-subdomain.workers.dev">
+        </div>
+        <div class="field-row">
+          <label for="cfg-beta-name">Beta Display Name</label>
+          <input id="cfg-beta-name" class="field-input" type="text" placeholder="Beta Tester">
+        </div>
+        <div class="field-row">
+          <span>Beta Consent Status</span>
+          <span id="beta-consent-badge" class="beta-status-badge">Pending</span>
+        </div>
+        <div class="field-row" style="gap:8px;flex-wrap:wrap;">
+          <button id="beta-view-policy-btn" type="button" class="secondary-btn">Data Policy</button>
+          <button id="beta-withdraw-btn" type="button" class="secondary-btn" data-testid="beta-withdraw-btn">Withdraw Consent</button>
+          <button id="beta-delete-btn" type="button" class="secondary-btn beta-danger-btn" data-testid="beta-delete-btn">Delete My Data</button>
+        </div>
       </div>
 
       <div id="settings-status" class="settings-status"></div>

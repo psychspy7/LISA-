@@ -231,6 +231,7 @@ class ClientConfig(BaseModel):
     always_on_top: bool = False
     fullscreen: bool = False
     camera_zoom_enabled: bool = True
+    beta_api_url: str = ""
 
     @model_validator(mode="before")
     @classmethod
@@ -238,6 +239,20 @@ class ClientConfig(BaseModel):
         if isinstance(data, dict):
             _scan_keys_recursive(data)
         return data
+
+    @field_validator("beta_api_url")
+    @classmethod
+    def _validate_beta_api_url(cls, value: str) -> str:
+        raw = str(value or "").strip()
+        if not raw:
+            return ""
+        parsed = urlparse(raw)
+        scheme = parsed.scheme.lower()
+        if scheme not in ("http", "https") or not parsed.netloc or not parsed.hostname:
+            raise ValueError("beta_api_url must be a valid http:// or https:// URL when set.")
+        if parsed.username is not None or parsed.password is not None:
+            raise ValueError("beta_api_url must not contain embedded user:pass credentials.")
+        return raw.rstrip("/")
 
     @field_validator("backend_url")
     @classmethod
