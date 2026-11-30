@@ -19,13 +19,16 @@ jobs:
           python-version: "3.13"
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
-      - name: Run Worker & Python Unit Suites
+          node-version: "22"
+      - name: Run Worker Test Suite
+        run: node --test beta_backend/worker/test/worker.test.mjs
+      - name: Install Python Test Dependencies & Stage macOS Wrapper
         run: |
-          node --test beta_backend/worker/test/worker.test.mjs
           python3 -m pip install --upgrade pip
           pip3 install -e ".[dev]"
-          pytest tests/unit -v --tb=short
+          python3 scripts/package_macos_bundle.py
+      - name: Run Python Unit Suites
+        run: python3 -m pytest tests/unit -v --tb=short
 
   build-windows:
     needs: verify-tests

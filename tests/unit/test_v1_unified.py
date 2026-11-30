@@ -102,4 +102,4 @@ def test_flagship_v1_icons_pdf_and_worker_assets() -> None:
 
     assert (ROOT / "deploy" / "cloudflare_worker" / "worker.js").is_file()
     assert (ROOT / "deploy" / "cloudflare_worker" / "wrangler.toml").is_file()
-    assert (ROOT / "dist" / "macos" / "LISA.app" / "Contents" / "Info.plist").is_file()
+    assert (ROOT / "packaging" / "macos" / "Info.plist").is_file()

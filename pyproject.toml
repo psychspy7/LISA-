@@ -33,8 +33,9 @@ lisa-server = "lisa_server.main:main"
 lisa-app = "lisa_client.app:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["lisa_client", "lisa_server", "shared/lisa_protocol"]
+packages = ["lisa_client", "lisa_server", "pc_sync", "shared/lisa_protocol"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit", "tests/integration"]
+pythonpath = [".", "shared"]
 addopts = "-q"
