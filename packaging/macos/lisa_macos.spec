@@ -11,6 +11,7 @@ a = Analysis(
         (str(ROOT / "lisa_client" / "web"), "lisa_client/web"),
         (str(ROOT / "lisa_client" / "ui" / "assets"), "lisa_client/ui/assets"),
         (str(ROOT / "assets" / "icon"), "assets/icon"),
+        (str(ROOT / "no-cost-ai" / "README.md"), "no-cost-ai"),
     ],
     hiddenimports=[
         "uvicorn.logging",
@@ -22,6 +23,7 @@ a = Analysis(
         "lisa_server.main",
         "lisa_server.http_pool",
         "lisa_server.brain.registry",
+        "lisa_server.brain.no_cost_ai",
         "lisa_server.brain.kitty_corp",
         "lisa_server.brain.kitty_ai",
         "lisa_server.voice.amika_voice",

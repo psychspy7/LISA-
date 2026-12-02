@@ -81,6 +81,13 @@ export class SupabaseStore {
   constructor(supabaseUrl, serviceRoleKey) {
     this.baseUrl = String(supabaseUrl || "").replace(/\/+$/, "");
     this.serviceKey = String(serviceRoleKey || "");
+    this._lastConsentMs = 0;
+  }
+
+  _nextConsentIso() {
+    const ms = Math.max(Date.now(), this._lastConsentMs + 1);
+    this._lastConsentMs = ms;
+    return new Date(ms).toISOString();
   }
 
   get available() {
@@ -247,7 +254,7 @@ export class SupabaseStore {
         user_id,
         consent_status,
         consent_policy_version,
-        consent_timestamp: nowIso(),
+        consent_timestamp: this._nextConsentIso(),
         withdrawal_timestamp: consent_status === "withdrawn" ? nowIso() : null,
         client_platform,
         device_id,
@@ -307,9 +314,11 @@ export class SupabaseStore {
     return rows;
   }
 
-  async updateConversationFlags(conversationId, patch) {
+  async updateConversationFlags(conversationId, patch, userId = null) {
+    let q = `conversation_id=eq.${encodeURIComponent(conversationId)}`;
+    if (userId) q += `&user_id=eq.${encodeURIComponent(userId)}`;
     const rows = await this._req("PATCH", "conversation_index", {
-      query: `conversation_id=eq.${encodeURIComponent(conversationId)}`,
+      query: q,
       body: { ...patch, updated_at: nowIso() },
     });
     return rows?.[0] || null;
@@ -521,6 +530,8 @@ export class MemoryStore {
     this.admins = [];
     this.users = [];
     this.consents = [];
+    this._consentSeq = 0;
+    this._lastConsentMs = 0;
     this.devices = [];
     this.conversations = [];
     this.syncJobs = [];
@@ -651,13 +662,18 @@ export class MemoryStore {
   }
 
   async recordConsent({ user_id, consent_status, consent_policy_version, client_platform, device_id = null, event_note = "" }) {
+    const ms = Math.max(Date.now(), this._lastConsentMs + 1);
+    this._lastConsentMs = ms;
+    const ts = new Date(ms).toISOString();
+    this._consentSeq += 1;
     const c = {
       id: makeUuid(),
+      _seq: this._consentSeq,
       user_id,
       consent_status,
       consent_policy_version,
-      consent_timestamp: nowIso(),
-      withdrawal_timestamp: consent_status === "withdrawn" ? nowIso() : null,
+      consent_timestamp: ts,
+      withdrawal_timestamp: consent_status === "withdrawn" ? ts : null,
       client_platform,
       device_id,
       event_note,
@@ -667,7 +683,9 @@ export class MemoryStore {
   }
 
   async getLatestConsent(userId) {
-    const list = this.consents.filter((c) => c.user_id === userId).sort((a, b) => b.consent_timestamp.localeCompare(a.consent_timestamp));
+    const list = this.consents
+      .filter((c) => c.user_id === userId)
+      .sort((a, b) => b.consent_timestamp.localeCompare(a.consent_timestamp) || (b._seq || 0) - (a._seq || 0));
     return list[0] || null;
   }
 
@@ -694,8 +712,8 @@ export class MemoryStore {
       .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   }
 
-  async updateConversationFlags(conversationId, patch) {
-    const c = this.conversations.find((x) => x.conversation_id === conversationId);
+  async updateConversationFlags(conversationId, patch, userId = null) {
+    const c = this.conversations.find((x) => x.conversation_id === conversationId && (!userId || x.user_id === userId));
     if (!c) return null;
     Object.assign(c, patch, { updated_at: nowIso() });
     return c;

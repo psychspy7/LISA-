@@ -1,6 +1,6 @@
 # LISA Beta Data Policy, Retention & Withdrawal Process
 
-**Policy Version:** `2026-11-beta-v1`  
+**Policy Version:** `2026-11-30.v1`  
 **Organization:** KITTY CORP · KITTY LABS (`support@thekittycorp.com`)
 
 ---
@@ -8,7 +8,7 @@
 ## 1. Informed Beta Consent
 
 When opening **LISA Beta** for the first time on Android, Windows, or macOS, users see the mandatory consent notice (`Welcome to LISA Beta`) presenting two equal choices:
-- **AGREE & ENTER**: Records explicit consent (`consent_status = "agreed"`), policy version (`2026-11-beta-v1`), timestamp, and client platform, registers the device, and unlocks LISA.
+- **AGREE & ENTER**: Records explicit consent (`consent_status = "agreed"`), policy version (`2026-11-30.v1`), timestamp, and client platform, registers the device, and unlocks LISA.
 - **CANCEL**: Enters zero-collection paused state; no conversations are sent to the Worker, R2, or `LISA-TRAINING/`.
 
 No backend endpoint accepts `/api/v1/chat` or `/api/v1/conversations` without a verified consented session matching the active policy version (`403 CONSENT_REQUIRED` / `403 CONSENT_RENEWAL_REQUIRED`).
@@ -27,7 +27,7 @@ Users are explicitly instructed **never to share passwords, API keys, financial 
 ## 3. Infrastructure Storage & Retention
 
 - **Supabase PostgreSQL:** Metadata, device tracking, consent logs, and audit events protected by strict Row Level Security (`service_role` only).
-- **Cloudflare R2:** Private bucket (`lisa-beta-archive`, public access disabled) partitioned by date/user/conversation (`lisa-beta/conversations/YYYY-MM-DD/<user_id>/<conv_id>.json`). Default configurable retention: **`180` days**.
+- **Cloudflare R2:** Private bucket (`lisa-beta-archive`, public access disabled) partitioned by date/user/conversation (`lisa-beta/conversations/YYYY-MM-DD/<user_id>/<conv_id>.json`). Default configurable retention: **`90` days**.
 - **Authorized Private Workstation (`LISA-TRAINING/`):** Synced over outbound authenticated Cloudflare Tunnel (`PC_SYNC_SECRET`) for quality curation and controlled model improvement.
 
 ---

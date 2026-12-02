@@ -38,7 +38,7 @@ export class R2Archive {
         user_id: String(userId),
         conversation_id: String(conversationId),
         sha256,
-        schema_version: "1.0.1",
+        schema_version: "1.0.2",
       },
     });
 

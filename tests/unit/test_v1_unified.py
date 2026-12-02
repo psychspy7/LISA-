@@ -103,3 +103,43 @@ def test_flagship_v1_icons_pdf_and_worker_assets() -> None:
     assert (ROOT / "deploy" / "cloudflare_worker" / "worker.js").is_file()
     assert (ROOT / "deploy" / "cloudflare_worker" / "wrangler.toml").is_file()
     assert (ROOT / "packaging" / "macos" / "Info.plist").is_file()
+
+
+def test_no_cost_ai_catalog_endpoint_and_think_strip(tmp_path: Path, monkeypatch) -> None:
+    from unittest.mock import AsyncMock, MagicMock, patch
+    import asyncio
+    from lisa_server.brain.providers import _strip_reasoning_tags, call_llm_provider
+
+    assert _strip_reasoning_tags("<think>internal plan</think>\nHey cutie~") == "Hey cutie~"
+    assert (ROOT / "no-cost-ai" / "README.md").is_file()
+
+    app = create_app(data_dir=tmp_path)
+    with TestClient(app) as client:
+        resp = client.get("/api/v1/free-ai")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["license"] == "MIT"
+        assert data["total_indexed"] >= 20
+        assert any(p["provider"] == "pollinations" and p["requires_key"] is False for p in data["presets"])
+        assert all(s["url"].startswith(("https://", "http://")) for s in data["services"])
+
+    fake_resp = MagicMock()
+    fake_resp.status_code = 200
+    fake_resp.json.return_value = {
+        "choices": [{"message": {"content": "<think>plan</think>Hi darling~"}}]
+    }
+    fake_resp.raise_for_status = MagicMock()
+    fake_client = MagicMock()
+    fake_client.post = AsyncMock(return_value=fake_resp)
+
+    with patch("lisa_server.brain.providers.get_http_client", return_value=fake_client):
+        out = asyncio.run(
+            call_llm_provider(
+                provider="pollinations",
+                model="openai-fast",
+                messages=[{"role": "user", "content": "hi"}],
+                api_key="",
+            )
+        )
+    assert out == "Hi darling~"
+    assert "text.pollinations.ai" in fake_client.post.call_args.args[0]

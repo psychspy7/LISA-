@@ -279,6 +279,7 @@ export function createBetaWorkerApp({ store = null, r2 = null, fetchImpl = fetch
             consent_policy_version: runtimeCfg.consent_policy_version,
             maintenance_mode: runtimeCfg.maintenance_mode,
             supabase: dbHealth.ok ? "connected" : dbHealth.error,
+            storage_mode: env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY ? "supabase" : "memory_ephemeral",
             r2: activeR2.available ? "connected" : "unconfigured",
             pc_sync: pcHb || { status: "awaiting_heartbeat" },
             providers: providers.map((p) => ({
@@ -463,6 +464,10 @@ export function createBetaWorkerApp({ store = null, r2 = null, fetchImpl = fetch
         if (!session || session.scope !== "beta_user") {
           return jsonResp({ error: "Authentication required." }, 401, env, origin);
         }
+        const user = await activeStore.getUserById(session.sub);
+        if (!user || user.account_status !== "active") {
+          return jsonResp({ error: "Account is suspended or deleted.", code: "ACCOUNT_INACTIVE" }, 403, env, origin);
+        }
         const latest = await activeStore.getLatestConsent(session.sub);
         const agreed = Boolean(latest && latest.consent_status === "agreed" && latest.consent_policy_version === runtimeCfg.consent_policy_version);
         return jsonResp(
@@ -484,6 +489,10 @@ export function createBetaWorkerApp({ store = null, r2 = null, fetchImpl = fetch
         const session = await requireSession(request, env, activeStore);
         if (!session || session.scope !== "beta_user") {
           return jsonResp({ error: "Authentication required." }, 401, env, origin);
+        }
+        const user = await activeStore.getUserById(session.sub);
+        if (!user || user.account_status !== "active") {
+          return jsonResp({ error: "Account is suspended or deleted.", code: "ACCOUNT_INACTIVE" }, 403, env, origin);
         }
         const body = await readJsonBody(request);
         const action = String(body?.action || "").toLowerCase();
@@ -538,10 +547,14 @@ export function createBetaWorkerApp({ store = null, r2 = null, fetchImpl = fetch
           const userConvs = await activeStore.listConversations({ userId: session.sub });
           for (const c of userConvs) {
             if (activeR2.available && c.r2_key) await activeR2.deleteKey(c.r2_key);
-            await activeStore.updateConversationFlags(c.conversation_id, {
-              deleted_at: new Date().toISOString(),
-              excluded_from_training: true,
-            });
+            await activeStore.updateConversationFlags(
+              c.conversation_id,
+              {
+                deleted_at: new Date().toISOString(),
+                excluded_from_training: true,
+              },
+              session.sub
+            );
           }
           await activeStore.createSyncJob({
             job_type: "delete_propagate",
@@ -695,6 +708,54 @@ export function createBetaWorkerApp({ store = null, r2 = null, fetchImpl = fetch
           fullMessages.push({ role: "user", content: userText });
         }
 
+        const convId = body?.conversation_id ? String(body.conversation_id) : "";
+        const reqUserMsgId = body?.user_message_id ? String(body.user_message_id).trim() : "";
+        const reqAsstMsgId = body?.assistant_message_id ? String(body.assistant_message_id).trim() : "";
+        let existingIdx = null;
+        let prevMsgs = [];
+        if (convId && activeR2.available) {
+          existingIdx = await activeStore.getConversationIndex(convId, user.id);
+          if (existingIdx) {
+            const prevObj = await activeR2.getObjectJson(existingIdx.r2_key).catch(() => null);
+            if (prevObj?.data?.messages) prevMsgs = prevObj.data.messages;
+          }
+          // Duplicate request protection (Test H): return cached assistant reply cleanly
+          if (reqUserMsgId) {
+            const uIdx = prevMsgs.findIndex((m) => m.message_id === reqUserMsgId);
+            if (uIdx !== -1) {
+              const cachedAsst =
+                (reqAsstMsgId && prevMsgs.find((m) => m.message_id === reqAsstMsgId)) ||
+                prevMsgs.slice(uIdx + 1).find((m) => m.role === "assistant");
+              if (cachedAsst) {
+                if (path === "/api/v1/chat/stream") {
+                  const sse =
+                    `event: delta\ndata: ${JSON.stringify({ text: cachedAsst.content, provider: existingIdx?.provider || "cached", model: existingIdx?.model || "cached" })}\n\n` +
+                    `event: done\ndata: ${JSON.stringify({ finish_reason: "stop", deduplicated: true, provider: existingIdx?.provider || "cached", model: existingIdx?.model || "cached" })}\n\n`;
+                  return new Response(sse, {
+                    status: 200,
+                    headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", ...buildCorsHeaders(env, origin) },
+                  });
+                }
+                return jsonResp(
+                  {
+                    reply: cachedAsst.content,
+                    provider: existingIdx?.provider || "cached",
+                    model: existingIdx?.model || "cached",
+                    finish_reason: "stop",
+                    usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+                    latency_ms: 0,
+                    failover_used: false,
+                    deduplicated: true,
+                  },
+                  200,
+                  env,
+                  origin
+                );
+              }
+            }
+          }
+        }
+
         try {
           const result = await router.routeChat({
             messages: fullMessages,
@@ -704,21 +765,15 @@ export function createBetaWorkerApp({ store = null, r2 = null, fetchImpl = fetch
           });
 
           // Automatically archive turn in R2 if conversation_id + message IDs supplied
-          if (body?.conversation_id && activeR2.available) {
-            const convId = String(body.conversation_id);
-            const uMsgId = String(body.user_message_id || `u-${randomHex(8)}`);
-            const aMsgId = String(body.assistant_message_id || `a-${randomHex(8)}`);
+          if (convId && activeR2.available) {
+            const uMsgId = reqUserMsgId || `u-${randomHex(8)}`;
+            const aMsgId = reqAsstMsgId || `a-${randomHex(8)}`;
             const platform = VALID_PLATFORMS.has(String(body.platform || "").toLowerCase())
               ? String(body.platform).toLowerCase()
               : "web";
 
-            const existingIdx = await activeStore.getConversationIndex(convId, user.id);
-            let prevMsgs = [];
-            if (existingIdx) {
-              const prevObj = await activeR2.getObjectJson(existingIdx.r2_key).catch(() => null);
-              if (prevObj?.data?.messages) prevMsgs = prevObj.data.messages;
-            }
             const seen = new Set(prevMsgs.map((m) => m.message_id));
+            let mutated = false;
             if (userText && !seen.has(uMsgId)) {
               prevMsgs.push({
                 message_id: uMsgId,
@@ -726,49 +781,53 @@ export function createBetaWorkerApp({ store = null, r2 = null, fetchImpl = fetch
                 content: redactSensitiveText(userText).text,
                 timestamp: new Date().toISOString(),
               });
+              mutated = true;
             }
             if (!seen.has(aMsgId)) {
               prevMsgs.push({
                 message_id: aMsgId,
                 role: "assistant",
-                content: result.text,
+                content: redactSensitiveText(result.text, { redactSecrets: true }).text,
                 timestamp: new Date().toISOString(),
               });
+              mutated = true;
             }
-            const rec = {
-              schema_version: "1.0.2",
-              conversation_id: convId,
-              user_id: user.id,
-              platform,
-              app_version: String(body.app_version || "1.0.2"),
-              model: result.model,
-              provider: result.provider,
-              consented: true,
-              consent_policy_version: runtimeCfg.consent_policy_version,
-              created_at: existingIdx?.created_at || new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-              messages: prevMsgs,
-            };
-            const stored = await activeR2.putConversation(user.id, convId, rec);
-            await activeStore.upsertConversationIndex({
-              user_id: user.id,
-              conversation_id: convId,
-              r2_key: stored.key,
-              content_sha256: stored.sha256,
-              platform,
-              model: result.model,
-              provider: result.provider,
-              app_version: rec.app_version,
-              message_count: prevMsgs.length,
-              byte_size: stored.byteSize,
-            });
-            await activeStore.createSyncJob({
-              job_type: "ingest_sync",
-              user_id: user.id,
-              conversation_id: convId,
-              r2_key: stored.key,
-              content_sha256: stored.sha256,
-            });
+            if (mutated) {
+              const rec = {
+                schema_version: "1.0.2",
+                conversation_id: convId,
+                user_id: user.id,
+                platform,
+                app_version: String(body.app_version || "1.0.2"),
+                model: result.model,
+                provider: result.provider,
+                consented: true,
+                consent_policy_version: runtimeCfg.consent_policy_version,
+                created_at: existingIdx?.created_at || new Date().toISOString(),
+                updated_at: new Date().toISOString(),
+                messages: prevMsgs,
+              };
+              const stored = await activeR2.putConversation(user.id, convId, rec);
+              await activeStore.upsertConversationIndex({
+                user_id: user.id,
+                conversation_id: convId,
+                r2_key: stored.key,
+                content_sha256: stored.sha256,
+                platform,
+                model: result.model,
+                provider: result.provider,
+                app_version: rec.app_version,
+                message_count: prevMsgs.length,
+                byte_size: stored.byteSize,
+              });
+              await activeStore.createSyncJob({
+                job_type: "ingest_sync",
+                user_id: user.id,
+                conversation_id: convId,
+                r2_key: stored.key,
+                content_sha256: stored.sha256,
+              });
+            }
           }
 
           if (path === "/api/v1/chat/stream") {
@@ -814,11 +873,17 @@ export function createBetaWorkerApp({ store = null, r2 = null, fetchImpl = fetch
           const enriched = [];
           for (const j of jobs) {
             let record = null;
+            let rawJson = null;
+            let integrityOk = true;
             if (j.job_type === "ingest_sync" && j.r2_key && activeR2.available) {
               const obj = await activeR2.getObjectJson(j.r2_key).catch(() => null);
-              if (obj) record = obj.data;
+              if (obj) {
+                record = obj.data;
+                rawJson = obj.rawText;
+                integrityOk = obj.integrityOk;
+              }
             }
-            enriched.push({ ...j, record });
+            enriched.push({ ...j, record, raw_json: rawJson, integrity_ok: integrityOk });
           }
           return jsonResp({ jobs: enriched }, 200, env, origin);
         }
@@ -931,6 +996,7 @@ export function createBetaWorkerApp({ store = null, r2 = null, fetchImpl = fetch
             return jsonResp({ error: "Invalid account_status." }, 422, env, origin);
           }
           const updated = await activeStore.updateUserStatus(userId, body.account_status);
+          if (!updated) return jsonResp({ error: "User not found." }, 404, env, origin);
           await activeStore.appendAuditLog({ admin_id: admin.username, action: "user.status_update", target: userId, details: { status: body.account_status } });
           return jsonResp({ ok: true, user: updated }, 200, env, origin);
         }
@@ -947,8 +1013,9 @@ export function createBetaWorkerApp({ store = null, r2 = null, fetchImpl = fetch
 
         if (path.startsWith("/api/v1/admin/conversations/")) {
           const convId = decodeURIComponent(path.split("/").pop() || "");
+          const targetUserId = url.searchParams.get("user_id") || null;
           if (request.method === "GET") {
-            const index = await activeStore.getConversationIndex(convId);
+            const index = await activeStore.getConversationIndex(convId, targetUserId);
             if (!index) return jsonResp({ error: "Conversation not found." }, 404, env, origin);
             const obj = activeR2.available ? await activeR2.getObjectJson(index.r2_key) : null;
             return jsonResp({ index, record: obj?.data || null, integrity_ok: obj?.integrityOk ?? true }, 200, env, origin);
@@ -958,15 +1025,16 @@ export function createBetaWorkerApp({ store = null, r2 = null, fetchImpl = fetch
             const patch = {};
             if (typeof body?.excluded_from_training === "boolean") patch.excluded_from_training = body.excluded_from_training;
             if (["pending", "reviewed", "flagged"].includes(body?.review_status)) patch.review_status = body.review_status;
-            const updated = await activeStore.updateConversationFlags(convId, patch);
+            const updated = await activeStore.updateConversationFlags(convId, patch, targetUserId || body?.user_id || null);
+            if (!updated) return jsonResp({ error: "Conversation not found." }, 404, env, origin);
             await activeStore.appendAuditLog({ admin_id: admin.username, action: "conversation.update", target: convId, details: patch });
             return jsonResp({ ok: true, conversation: updated }, 200, env, origin);
           }
           if (request.method === "DELETE") {
-            const index = await activeStore.getConversationIndex(convId);
+            const index = await activeStore.getConversationIndex(convId, targetUserId);
             if (!index) return jsonResp({ error: "Conversation not found." }, 404, env, origin);
             if (activeR2.available && index.r2_key) await activeR2.deleteKey(index.r2_key);
-            await activeStore.updateConversationFlags(convId, { deleted_at: new Date().toISOString(), excluded_from_training: true });
+            await activeStore.updateConversationFlags(convId, { deleted_at: new Date().toISOString(), excluded_from_training: true }, index.user_id);
             await activeStore.createSyncJob({
               job_type: "delete_propagate",
               user_id: index.user_id,

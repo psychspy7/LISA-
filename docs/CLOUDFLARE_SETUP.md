@@ -14,7 +14,7 @@ Inspect [`beta_backend/worker/wrangler.toml`](../beta_backend/worker/wrangler.to
 - Worker name: `lisa-beta-gateway` (isolated from `kitty-ai-v2`).
 - `[ai]` binding: `AI` (enables Cloudflare Workers AI fallback at zero extra HTTP hop).
 - `[[r2_buckets]]` binding: `LISA_R2` -> `lisa-beta-archive`.
-- Non-secret runtime vars (`APP_VERSION = "1.0.1"`, `MIN_SUPPORTED_APP_VERSION = "1.0.0"`, `CURRENT_CONSENT_POLICY_VERSION = "2026-11-beta-v1"`).
+- Non-secret runtime vars (`APP_VERSION = "1.0.2"`, `MIN_SUPPORTED_APP_VERSION = "1.0.0"`, `CURRENT_CONSENT_POLICY_VERSION = "2026-11-30.v1"`, `BETA_RETENTION_DAYS = "90"`).
 
 > [!CAUTION]
 > Never put API keys, `SUPABASE_SERVICE_ROLE_KEY`, or signing keys under `[vars]` in `wrangler.toml`. Always use `wrangler secret put`.
@@ -64,6 +64,6 @@ Expected JSON includes `"status": "ok"`, `"supabase": "connected"`, `"r2": "conn
 Configured in Supabase `provider_configs` and manageable live inside `/admin -> AI Providers`:
 1. **Groq** (`llama-3.3-70b-versatile`) — Priority 1 (ultra-low latency primary).
 2. **Cloudflare Workers AI** (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`) — Priority 2 (built-in Workers binding fallback).
-3. **OpenRouter** (`meta-llama/llama-3.3-70b-instruct:free`) — Priority 3 (backup gateway).
+3. **OpenRouter** (`openai/gpt-4o-mini`, configurable in `/admin`) — Priority 3 (backup gateway).
 
-Retryable HTTP failures (`408`, `429`, `5xx`, timeout) trigger bounded exponential backoff with jitter and fail over automatically. Repeated failures open the provider circuit breaker (`30s` cooldown) and record a structured entry in `provider_failover_events`.
+Retryable HTTP failures (`408`, `429`, `5xx`, timeout) trigger bounded exponential backoff with jitter and fail over automatically. Repeated failures open the provider circuit breaker (`60s` default cooldown) and record a structured entry in `provider_failover_events`.

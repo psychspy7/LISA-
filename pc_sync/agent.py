@@ -90,21 +90,24 @@ class PcSyncAgent:
             try:
                 if jtype == "ingest_sync":
                     record = job.get("record")
-                    if not isinstance(record, dict):
-                        raise ValueError("Missing conversation record payload")
-                    expected_sha = str(job.get("content_sha256") or "")
-                    if expected_sha:
-                        raw_str = json.dumps(record, indent=2)
-                        actual_sha = hashlib.sha256(raw_str.encode("utf-8")).hexdigest()
-                        # Check canonical content if exact format matches; otherwise verify conversation_id presence
-                        if len(raw_str) > 0 and not record.get("conversation_id"):
-                            raise ValueError("Corrupt conversation payload")
-                        _ = actual_sha
+                    if not isinstance(record, dict) or not record.get("conversation_id") or not isinstance(record.get("messages"), list):
+                        raise ValueError("Corrupt conversation payload")
+                    if job.get("integrity_ok") is False:
+                        raise ValueError("R2 object integrity verification failed upstream")
+                    expected_sha = str(job.get("content_sha256") or "").strip().lower()
+                    raw_json = job.get("raw_json")
+                    if expected_sha and isinstance(raw_json, str) and raw_json:
+                        actual_sha = hashlib.sha256(raw_json.encode("utf-8")).hexdigest().lower()
+                        if not hmac.compare_digest(actual_sha, expected_sha):
+                            raise ValueError(f"SHA-256 integrity mismatch (expected {expected_sha}, got {actual_sha})")
 
                     conv_id = str(record["conversation_id"])
                     safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in conv_id)
                     raw_path = self.paths["raw_conversations"] / f"{safe_name}.json"
-                    raw_path.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
+                    raw_text = raw_json if isinstance(raw_json, str) and raw_json else json.dumps(record, indent=2, ensure_ascii=False)
+                    raw_tmp = raw_path.with_suffix(".tmp")
+                    raw_tmp.write_text(raw_text, encoding="utf-8")
+                    raw_tmp.replace(raw_path)
 
                     if job_id not in processed_set:
                         append_or_update_training_files(self.paths["root"], record)
@@ -202,7 +205,7 @@ def start_tunnel_webhook_server(agent: PcSyncAgent, *, host: str = "127.0.0.1", 
                 self.send_response(401)
                 self.end_headers()
                 return
-            if self.path == "/sync/wake":
+            if self.path in ("/sync/wake", "/wake"):
                 wake_event.set()
                 res = agent.sync_once()
                 self.send_response(200)

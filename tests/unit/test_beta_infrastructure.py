@@ -118,6 +118,8 @@ def test_six_stage_pipeline_and_controlled_approval(tmp_path: Path) -> None:
 def test_pc_sync_agent_and_tunnel_webhook_auth(tmp_path: Path) -> None:
     root = tmp_path / "LISA-TRAINING"
     rec = _sample_record("sync-conv-1", user_id="user-99")
+    raw_good = json.dumps(rec, indent=2)
+    sha_good = hashlib.sha256(raw_good.encode("utf-8")).hexdigest()
     acked: list[dict] = []
     heartbeats: list[dict] = []
     phase = {"step": 1}
@@ -126,11 +128,41 @@ def test_pc_sync_agent_and_tunnel_webhook_auth(tmp_path: Path) -> None:
         assert request.headers.get("X-PC-Sync-Secret") == "pc-secret-abc"
         if request.url.path == "/api/v1/sync/pending":
             if phase["step"] == 1:
-                return httpx.Response(200, json={"jobs": [{"id": "j1", "job_type": "ingest_sync", "record": rec}]})
+                return httpx.Response(
+                    200,
+                    json={
+                        "jobs": [
+                            {
+                                "id": "j1",
+                                "job_type": "ingest_sync",
+                                "content_sha256": sha_good,
+                                "raw_json": raw_good,
+                                "integrity_ok": True,
+                                "record": rec,
+                            }
+                        ]
+                    },
+                )
             if phase["step"] == 2:
                 return httpx.Response(
                     200,
                     json={"jobs": [{"id": "j2", "job_type": "delete_propagate", "user_id": "user-99", "conversation_id": "*"}]},
+                )
+            if phase["step"] == 3:
+                return httpx.Response(
+                    200,
+                    json={
+                        "jobs": [
+                            {
+                                "id": "j3-corrupt",
+                                "job_type": "ingest_sync",
+                                "content_sha256": "0" * 64,
+                                "raw_json": raw_good,
+                                "integrity_ok": True,
+                                "record": _sample_record("tampered-conv", user_id="user-99"),
+                            }
+                        ]
+                    },
                 )
             return httpx.Response(200, json={"jobs": []})
         if request.url.path == "/api/v1/sync/ack":
@@ -160,7 +192,15 @@ def test_pc_sync_agent_and_tunnel_webhook_auth(tmp_path: Path) -> None:
         assert not (root / "raw_conversations" / "sync-conv-1.json").is_file()
         assert "sync-conv-1" not in (root / "training.md").read_text(encoding="utf-8")
 
-        # Verify Cloudflare Tunnel local listener rejects unauthenticated wakeups
+        # Verify corrupt / SHA-mismatched archive is rejected and acked as failed
+        phase["step"] = 3
+        res3 = agent.sync_once()
+        assert res3 == {"synced": 0, "deleted": 0, "errors": 1}
+        assert acked[-1]["status"] == "failed"
+        assert not (root / "raw_conversations" / "tampered-conv.json").is_file()
+
+        # Verify Cloudflare Tunnel local listener rejects unauthenticated wakeups & accepts authorized /wake
+        phase["step"] = 4
         srv = start_tunnel_webhook_server(agent, host="127.0.0.1", port=0)
         port = srv.server_address[1]
         try:
@@ -168,6 +208,11 @@ def test_pc_sync_agent_and_tunnel_webhook_auth(tmp_path: Path) -> None:
                 assert r.status == 200
             with pytest.raises(Exception):
                 urlopen(Request(f"http://127.0.0.1:{port}/wake", method="POST", data=b"{}"), timeout=3)
+            with urlopen(
+                Request(f"http://127.0.0.1:{port}/wake", method="POST", data=b"{}", headers={"X-PC-Sync-Secret": "pc-secret-abc"}),
+                timeout=3,
+            ) as r_ok:
+                assert r_ok.status == 200
         finally:
             srv.shutdown()
             srv.server_close()

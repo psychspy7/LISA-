@@ -412,3 +412,108 @@ test("Consent policy renewal, cross-user isolation, /admin UI & training control
   assert.equal(jobApprove.status, 200);
   assert.equal(jobApprove.data.job.status, "approved");
 });
+
+test("Audit regressions: rapid consent transitions, duplicate chat idempotency, Test F auth fail, Test E recovery & tenant-safe delete", async () => {
+  const bucket = new MockR2Bucket();
+  let groqHealth = "auth_fail";
+  let upstreamChatCalls = 0;
+  const mockFetch = async (url) => {
+    if (String(url).includes("api.groq.com")) {
+      upstreamChatCalls += 1;
+      if (groqHealth === "auth_fail") return new Response(JSON.stringify({ error: "Invalid API key" }), { status: 401 });
+      if (groqHealth === "down") return new Response(JSON.stringify({ error: "Service unavailable" }), { status: 503 });
+      return new Response(
+        JSON.stringify({
+          model: "llama-3.3-70b-versatile",
+          choices: [{ message: { content: "Recovered Groq primary reply!" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 9, completion_tokens: 4, total_tokens: 13 },
+        }),
+        { status: 200 }
+      );
+    }
+    return new Response(JSON.stringify({ error: "fallback failed" }), { status: 500 });
+  };
+  const app = createBetaWorkerApp({ r2: new R2Archive(bucket), fetchImpl: mockFetch });
+  const env = makeTestEnv({
+    AI: {
+      async run() {
+        return { response: "Cloudflare recovery fallback!", usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 } };
+      },
+    },
+  });
+
+  // Setup two users sharing the same conversation_id ("default") + test rapid cancel -> agree -> withdraw transitions
+  const sA = await reqJson(app, env, "/api/v1/auth/session", {
+    method: "POST",
+    body: { user_ref: "tenant-a", device_fingerprint: "dev-a", platform: "android", app_version: "1.0.2" },
+  });
+  const sB = await reqJson(app, env, "/api/v1/auth/session", {
+    method: "POST",
+    body: { user_ref: "tenant-b", device_fingerprint: "dev-b", platform: "windows", app_version: "1.0.2" },
+  });
+
+  for (let i = 0; i < 5; i += 1) {
+    await reqJson(app, env, "/api/v1/beta/consent", { method: "POST", token: sA.data.token, body: { action: "cancel", platform: "android" } });
+    const ag = await reqJson(app, env, "/api/v1/beta/consent", { method: "POST", token: sA.data.token, body: { action: "agree", platform: "android" } });
+    assert.equal(ag.data.consented, true);
+    const st = await reqJson(app, env, "/api/v1/beta/consent", { token: sA.data.token });
+    assert.equal(st.data.consented, true);
+  }
+  await reqJson(app, env, "/api/v1/beta/consent", { method: "POST", token: sB.data.token, body: { action: "agree", platform: "windows" } });
+
+  // Tenant A and B both create "default" conversation
+  await reqJson(app, env, "/api/v1/conversations", {
+    method: "POST",
+    token: sB.data.token,
+    body: { conversation_id: "default", platform: "windows", messages: [{ message_id: "b1", role: "user", content: "User B stays untouched" }] },
+  });
+
+  // Test F: 401 auth failure returns PROVIDER_AUTH_ERROR immediately without failing over
+  const authFailChat = await reqJson(app, env, "/api/v1/chat", {
+    method: "POST",
+    token: sA.data.token,
+    body: { text: "Hello?", conversation_id: "default", user_message_id: "u1", assistant_message_id: "a1", platform: "android" },
+  });
+  assert.equal(authFailChat.status, 401);
+  assert.equal(authFailChat.data.code, "PROVIDER_AUTH_ERROR");
+
+  // Test E + H: Groq recovers -> handles turn once; duplicate retry with same user_message_id returns cached reply without second LLM call
+  groqHealth = "healthy";
+  const callsBefore = upstreamChatCalls;
+  const okChat = await reqJson(app, env, "/api/v1/chat", {
+    method: "POST",
+    token: sA.data.token,
+    body: { text: "Ping", conversation_id: "default", user_message_id: "u2", assistant_message_id: "a2", platform: "android" },
+  });
+  assert.equal(okChat.status, 200);
+  assert.equal(okChat.data.provider, "groq");
+  assert.equal(upstreamChatCalls, callsBefore + 1);
+
+  const dupChat = await reqJson(app, env, "/api/v1/chat", {
+    method: "POST",
+    token: sA.data.token,
+    body: { text: "Ping", conversation_id: "default", user_message_id: "u2", assistant_message_id: "a2", platform: "android" },
+  });
+  assert.equal(dupChat.status, 200);
+  assert.equal(dupChat.data.deduplicated, true);
+  assert.equal(dupChat.data.reply, "Recovered Groq primary reply!");
+  assert.equal(upstreamChatCalls, callsBefore + 1);
+
+  // Sync pending exposes raw_json + integrity_ok
+  const syncPending = await reqJson(app, env, "/api/v1/sync/pending", {
+    headers: { "X-PC-Sync-Secret": env.PC_SYNC_SECRET },
+  });
+  assert.equal(syncPending.status, 200);
+  assert.ok(syncPending.data.jobs.every((j) => typeof j.raw_json === "string" && j.integrity_ok === true));
+
+  // Tenant A delete_request deletes Tenant A's "default" ONLY; Tenant B's "default" stays intact!
+  const delA = await reqJson(app, env, "/api/v1/beta/consent", {
+    method: "POST",
+    token: sA.data.token,
+    body: { action: "delete_request", platform: "android" },
+  });
+  assert.equal(delA.data.deleted_conversations, 1);
+  const convsB = await reqJson(app, env, "/api/v1/conversations", { token: sB.data.token });
+  assert.equal(convsB.data.conversations.length, 1);
+  assert.equal(convsB.data.conversations[0].conversation_id, "default");
+});

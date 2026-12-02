@@ -30,6 +30,9 @@ class ModelEntry:
 
 DEFAULT_LLM_MODELS: tuple[ModelEntry, ...] = (
     ModelEntry("kitty-cloud-auto", "kitty_ai", "llm", "KITTY AI Auto-Router", "edge", True, "Uses linked KITTY AI Google session / cloud worker"),
+    ModelEntry("openai-fast", "pollinations", "llm", "Pollinations OpenAI-Fast (No Key)", "free", True, "Zero-key anonymous AI endpoint from no-cost-ai"),
+    ModelEntry("Qwen3.8-Flash", "llm7", "llm", "llm7.io Qwen 3.8 Flash", "free", True, "Free tier OpenAI-compatible API via llm7.io"),
+    ModelEntry("meta-llama/llama-3.3-70b-instruct", "anyapi", "llm", "AnyAPI Llama 3.3 70B", "free", True, "Free 200 req/day open-source model gateway"),
     ModelEntry("@cf/meta/llama-3.1-8b-instruct-fp8", "cloudflare", "llm", "Cloudflare Llama 3.1 8B (Free)", "free", True, "Cloudflare Workers AI fast edge inference"),
     ModelEntry("@cf/meta/llama-3.3-70b-instruct-fp8-fast", "cloudflare", "llm", "Cloudflare Llama 3.3 70B Fast", "free", True, "Higher nuance on Workers AI"),
     ModelEntry("llama-3.3-70b-versatile", "groq", "llm", "Groq Llama 3.3 70B Versatile", "cloud", True, "Ultra-low latency conversational replies"),

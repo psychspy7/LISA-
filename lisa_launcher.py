@@ -125,6 +125,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         qt_app = QApplication.instance() or QApplication(sys.argv)
         win = LisaMainWindow(
             backend_url=backend_url,
+            beta_url=os.environ.get("LISA_BETA_API_URL") or cfg.beta_api_url,
             pet_mode=bool(args.pet or cfg.pet_mode),
             always_on_top=bool(cfg.always_on_top),
             fullscreen=bool(args.fullscreen or cfg.fullscreen),

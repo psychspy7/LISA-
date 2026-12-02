@@ -402,9 +402,18 @@ export const ADMIN_HTML = `<!DOCTYPE html>
   async function renderConversations(root) {
     const res = await api('/api/v1/admin/conversations');
     root.innerHTML = '';
+    const bar = el('div', { class: 'card row', style: 'margin-bottom:14px;' });
+    const search = el('input', { class: 'input', placeholder: 'Search conversation / model / user...', id: 'c-search', style: 'min-width:220px;' });
+    const plat = el('select', { id: 'c-plat' });
+    plat.innerHTML = '<option value="">All Platforms</option><option value="android">Android</option><option value="windows">Windows</option><option value="macos">macOS</option><option value="web">Web</option>';
+    const go = el('button', { class: 'btn primary', type: 'button' }, 'Filter');
+    bar.append(search, plat, go);
+    root.appendChild(bar);
+
     const split = el('div', { class: 'split-2' });
     const left = el('div', { class: 'card' });
-    left.appendChild(el('div', { class: 'section-title' }, 'Conversation Archive (' + (res.conversations || []).length + ')'));
+    const countHdr = el('div', { class: 'section-title' }, 'Conversation Archive (' + (res.conversations || []).length + ')');
+    left.appendChild(countHdr);
     const right = el('div', { class: 'card' });
     right.appendChild(el('div', { class: 'section-title' }, 'Conversation Inspector'));
     const detail = el('div', {}, 'Select a conversation to view messages.');
@@ -413,48 +422,78 @@ export const ADMIN_HTML = `<!DOCTYPE html>
     const tbl = el('table');
     tbl.innerHTML = '<thead><tr><th>ID</th><th>Platform</th><th>Model</th><th>Msgs</th><th>Training</th><th></th></tr></thead>';
     const tb = el('tbody');
-    for (const c of (res.conversations || [])) {
-      const tr = el('tr');
-      tr.appendChild(el('td', { class: 'mono' }, String(c.conversation_id || '').slice(0, 14)));
-      tr.appendChild(el('td', {}, c.platform));
-      tr.appendChild(el('td', { class: 'mono' }, c.model));
-      tr.appendChild(el('td', {}, String(c.message_count || 0)));
-      tr.appendChild(el('td', {}, c.excluded_from_training ? 'Excluded' : 'Eligible'));
-      const btnTd = el('td', { class: 'row' });
-      const viewBtn = el('button', { class: 'btn', type: 'button' }, 'Inspect');
-      viewBtn.addEventListener('click', async () => {
-        const full = await api('/api/v1/admin/conversations/' + encodeURIComponent(c.conversation_id));
-        detail.innerHTML = '';
-        const acts = el('div', { class: 'row', style: 'margin-bottom:12px;' });
-        const exBtn = el('button', { class: 'btn', type: 'button' }, full.index?.excluded_from_training ? 'Include in Training' : 'Exclude from Training');
-        exBtn.addEventListener('click', async () => {
-          await api('/api/v1/admin/conversations/' + encodeURIComponent(c.conversation_id), {
-            method: 'PATCH',
-            body: JSON.stringify({ excluded_from_training: !full.index?.excluded_from_training, review_status: 'reviewed' }),
-          });
-          loadTab();
+    const fillConvs = (items) => {
+      tb.innerHTML = '';
+      countHdr.textContent = 'Conversation Archive (' + items.length + ')';
+      for (const c of items) {
+        const tr = el('tr');
+        tr.appendChild(el('td', { class: 'mono' }, String(c.conversation_id || '').slice(0, 14)));
+        tr.appendChild(el('td', {}, c.platform));
+        tr.appendChild(el('td', { class: 'mono' }, c.model));
+        tr.appendChild(el('td', {}, String(c.message_count || 0)));
+        tr.appendChild(el('td', {}, c.excluded_from_training ? 'Excluded' : 'Eligible'));
+        const btnTd = el('td', { class: 'row' });
+        const viewBtn = el('button', { class: 'btn', type: 'button' }, 'Inspect');
+        viewBtn.addEventListener('click', async () => {
+          try {
+            const qUser = c.user_id ? ('?user_id=' + encodeURIComponent(c.user_id)) : '';
+            const full = await api('/api/v1/admin/conversations/' + encodeURIComponent(c.conversation_id) + qUser);
+            detail.innerHTML = '';
+            const acts = el('div', { class: 'row', style: 'margin-bottom:12px;' });
+            const exBtn = el('button', { class: 'btn', type: 'button' }, full.index?.excluded_from_training ? 'Include in Training' : 'Exclude from Training');
+            exBtn.addEventListener('click', async () => {
+              await api('/api/v1/admin/conversations/' + encodeURIComponent(c.conversation_id) + qUser, {
+                method: 'PATCH',
+                body: JSON.stringify({ excluded_from_training: !full.index?.excluded_from_training, review_status: 'reviewed' }),
+              });
+              loadTab();
+            });
+            const expBtn = el('button', { class: 'btn', type: 'button' }, 'Export JSON');
+            expBtn.addEventListener('click', () => {
+              const blob = new Blob([JSON.stringify(full.record || full.index || {}, null, 2)], { type: 'application/json' });
+              const a = document.createElement('a');
+              a.href = URL.createObjectURL(blob);
+              a.download = String(c.conversation_id || 'conversation').replace(/[^a-zA-Z0-9_-]/g, '_') + '.json';
+              a.click();
+              URL.revokeObjectURL(a.href);
+            });
+            const delBtn = el('button', { class: 'btn danger', type: 'button' }, 'Delete');
+            delBtn.addEventListener('click', async () => {
+              await api('/api/v1/admin/conversations/' + encodeURIComponent(c.conversation_id) + qUser, { method: 'DELETE' });
+              loadTab();
+            });
+            acts.append(exBtn, expBtn, delBtn);
+            detail.appendChild(acts);
+            for (const m of (full.record?.messages || [])) {
+              const b = el('div', { class: 'msg-bubble' });
+              b.appendChild(el('div', { class: 'msg-role' }, (m.role || 'user') + ' · ' + String(m.timestamp || '').slice(0, 19)));
+              b.appendChild(el('div', {}, m.content || ''));
+              detail.appendChild(b);
+            }
+          } catch (e) {
+            $('global-status').textContent = 'Error: ' + e.message;
+          }
         });
-        const delBtn = el('button', { class: 'btn danger', type: 'button' }, 'Delete');
-        delBtn.addEventListener('click', async () => {
-          await api('/api/v1/admin/conversations/' + encodeURIComponent(c.conversation_id), { method: 'DELETE' });
-          loadTab();
-        });
-        acts.append(exBtn, delBtn);
-        detail.appendChild(acts);
-        for (const m of (full.record?.messages || [])) {
-          const b = el('div', { class: 'msg-bubble' });
-          b.appendChild(el('div', { class: 'msg-role' }, (m.role || 'user') + ' · ' + String(m.timestamp || '').slice(0, 19)));
-          b.appendChild(el('div', {}, m.content || ''));
-          detail.appendChild(b);
-        }
-      });
-      btnTd.appendChild(viewBtn);
-      tr.appendChild(btnTd);
-      tb.appendChild(tr);
-    }
-    if (!tb.children.length) {
-      const tr = el('tr'); tr.innerHTML = '<td colspan="6" style="color:var(--muted)">No archived conversations yet.</td>'; tb.appendChild(tr);
-    }
+        btnTd.appendChild(viewBtn);
+        tr.appendChild(btnTd);
+        tb.appendChild(tr);
+      }
+      if (!tb.children.length) {
+        const tr = el('tr'); tr.innerHTML = '<td colspan="6" style="color:var(--muted)">No archived conversations found.</td>'; tb.appendChild(tr);
+      }
+    };
+    fillConvs(res.conversations || []);
+    go.addEventListener('click', async () => {
+      try {
+        const q = new URLSearchParams();
+        if (search.value.trim()) q.set('search', search.value.trim());
+        if (plat.value) q.set('platform', plat.value);
+        const filtered = await api('/api/v1/admin/conversations?' + q.toString());
+        fillConvs(filtered.conversations || []);
+      } catch (e) {
+        $('global-status').textContent = 'Filter error: ' + e.message;
+      }
+    });
     tbl.appendChild(tb);
     left.appendChild(tbl);
     split.append(left, right);
@@ -581,25 +620,31 @@ export const ADMIN_HTML = `<!DOCTYPE html>
     const minVer = el('input', { class: 'input', value: st.min_supported_version || '1.0.0' });
     const polVer = el('input', { class: 'input', value: st.consent_policy_version || '2026-11-30.v1' });
     const rpm = el('input', { class: 'input', type: 'number', value: String(st.rate_limit_rpm || 60), style: 'width:90px;' });
+    const retDays = el('input', { class: 'input', type: 'number', value: String(st.retention_days || 90), style: 'width:90px;' });
     const maint = el('select', {});
     maint.innerHTML = '<option value="false">Normal</option><option value="true">Maintenance Mode</option>';
     maint.value = st.maintenance_mode ? 'true' : 'false';
     const saveSetBtn = el('button', { class: 'btn primary', type: 'button' }, 'Save App Settings');
     saveSetBtn.addEventListener('click', async () => {
-      await api('/api/v1/admin/settings', {
-        method: 'PUT',
-        body: JSON.stringify({
-          min_supported_version: minVer.value.trim(),
-          consent_policy_version: polVer.value.trim(),
-          rate_limit_rpm: Number(rpm.value),
-          maintenance_mode: maint.value === 'true',
-        }),
-      });
-      $('global-status').textContent = 'App settings saved.';
-      loadTab();
+      try {
+        await api('/api/v1/admin/settings', {
+          method: 'PUT',
+          body: JSON.stringify({
+            min_supported_version: minVer.value.trim(),
+            consent_policy_version: polVer.value.trim(),
+            rate_limit_rpm: Number(rpm.value),
+            retention_days: Number(retDays.value),
+            maintenance_mode: maint.value === 'true',
+          }),
+        });
+        $('global-status').textContent = 'App settings saved.';
+        loadTab();
+      } catch (e) {
+        $('global-status').textContent = 'Error: ' + e.message;
+      }
     });
     const sRow = el('div', { class: 'row' });
-    sRow.append(el('span', {}, 'Min App Version:'), minVer, el('span', {}, 'Consent Policy:'), polVer, el('span', {}, 'RPM:'), rpm, maint, saveSetBtn);
+    sRow.append(el('span', {}, 'Min App Version:'), minVer, el('span', {}, 'Consent Policy:'), polVer, el('span', {}, 'RPM:'), rpm, el('span', {}, 'Retention(d):'), retDays, maint, saveSetBtn);
     sCard.appendChild(sRow);
     root.appendChild(sCard);
 

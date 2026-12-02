@@ -69,6 +69,7 @@ from lisa_server.auth.security import AuthManager
 from lisa_server.brain.kitty_ai import KittyAiClient
 from lisa_server.brain.kitty_corp import CORP_FACTS
 from lisa_server.brain.mind import CompanionMind
+from lisa_server.brain.no_cost_ai import get_no_cost_ai_catalog
 from lisa_server.brain.registry import get_model_catalog
 from lisa_server.config import ServerStateConfig
 from lisa_server.http_pool import close_http_client
@@ -429,6 +430,10 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     async def list_models() -> dict[str, Any]:
         rt = _get_runtime()
         return get_model_catalog(rt.cfg.data_dir)
+
+    @app.get("/api/v1/free-ai")
+    async def list_free_ai() -> dict[str, Any]:
+        return get_no_cost_ai_catalog()
 
     @app.get("/api/v1/corp")
     async def corp_directory() -> dict[str, Any]:

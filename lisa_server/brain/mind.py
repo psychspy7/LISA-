@@ -279,9 +279,11 @@ class CompanionMind:
                 "openrouter": self._cfg.server.openrouter_api_key,
                 "openai": self._cfg.server.openai_api_key,
                 "openai_compat": self._cfg.server.openai_api_key,
+                "llm7": self._cfg.server.openai_api_key,
+                "anyapi": self._cfg.server.openai_api_key,
             }
             sec = secret_map.get(prov_name)
-            active_key = (sec.get_secret_value().strip() if sec is not None else "") or self._cfg.llm_api_key
+            active_key = "" if prov_name == "pollinations" else ((sec.get_secret_value().strip() if sec is not None else "") or self._cfg.llm_api_key)
 
             raw_reply = await call_llm_provider(
                 provider=self._cfg.server.llm_provider,

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any
 
 import httpx
@@ -10,6 +11,12 @@ import httpx
 from lisa_server.http_pool import get_http_client
 
 logger = logging.getLogger(__name__)
+
+_THINK_TAG_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+
+
+def _strip_reasoning_tags(text: str) -> str:
+    return _THINK_TAG_RE.sub("", text or "").strip()
 
 
 async def call_llm_provider(
@@ -29,7 +36,7 @@ async def call_llm_provider(
         return None
 
     try:
-        if prov in ("openai_compat", "openai", "openrouter", "groq", "cloudflare"):
+        if prov in ("openai_compat", "openai", "openrouter", "groq", "cloudflare", "pollinations", "llm7", "anyapi"):
             url = (base_url or "").strip().rstrip("/")
             default_model = "gpt-4o-mini"
             if not url:
@@ -39,13 +46,22 @@ async def call_llm_provider(
                         return None
                     url = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/v1"
                     default_model = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+                elif prov == "pollinations":
+                    url = "https://text.pollinations.ai/openai"
+                    default_model = "openai-fast"
+                elif prov == "llm7":
+                    url = "https://api.llm7.io/v1"
+                    default_model = "Qwen3.8-Flash"
+                elif prov == "anyapi":
+                    url = "https://anyapi.ai/api/v1"
+                    default_model = "meta-llama/llama-3.3-70b-instruct"
                 elif prov == "openrouter":
                     url = "https://openrouter.ai/api/v1"
                 elif prov == "groq":
                     url = "https://api.groq.com/openai/v1"
                 else:
                     url = "https://api.openai.com/v1"
-            endpoint = url if url.endswith("/chat/completions") else f"{url}/chat/completions"
+            endpoint = url if url.endswith(("/chat/completions", "/openai")) else f"{url}/chat/completions"
             headers = {"Content-Type": "application/json"}
             if api_key:
                 headers["Authorization"] = f"Bearer {api_key}"
@@ -60,7 +76,8 @@ async def call_llm_provider(
             resp = await client.post(endpoint, headers=headers, json=payload, timeout=timeout)
             resp.raise_for_status()
             data = resp.json()
-            return str(data["choices"][0]["message"]["content"]).strip()
+            raw_content = str(data["choices"][0]["message"]["content"])
+            return _strip_reasoning_tags(raw_content) or None
 
         if prov == "ollama":
             endpoint = f"{ollama_url.rstrip('/')}/api/chat"

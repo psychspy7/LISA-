@@ -117,9 +117,12 @@
     _app: null,
     _container: null,
     _cameraLayer: null,
+    _sparkleLayer: null,
+    _sparkleMotes: [],
     _rigRoot: null,
     _parts: {},
     _expressions: {},
+    _exprEntries: [],
     _bodyMesh: null,
     _manifest: null,
     _baseUrl: '',
@@ -242,9 +245,12 @@
         this._container.appendChild(this._app.view);
 
         this._cameraLayer = new global.PIXI.Container();
+        this._sparkleLayer = new global.PIXI.Container();
         this._rigRoot = new global.PIXI.Container();
+        this._cameraLayer.addChild(this._sparkleLayer);
         this._cameraLayer.addChild(this._rigRoot);
         this._app.stage.addChild(this._cameraLayer);
+        this._initSparkleMotes();
 
         this._app.ticker.add((delta) => this._tick(delta));
         window.addEventListener('resize', () => {
@@ -258,6 +264,33 @@
       await this._loadRigTextures(manifest);
       this._layoutCamera();
       return true;
+    },
+
+    _initSparkleMotes() {
+      if (!this._sparkleLayer || !global.PIXI || this._isSoftwareGL) return;
+      this._sparkleLayer.removeChildren();
+      this._sparkleMotes = [];
+      const specs = [
+        { x: 345, y: 155, r: 2.6, col: 0xffc6d9, spd: 0.75, phase: 0.2, rangeY: 10 },
+        { x: 615, y: 185, r: 3.1, col: 0xf7d0a8, spd: 0.62, phase: 1.4, rangeY: 12 },
+        { x: 330, y: 310, r: 2.2, col: 0xff9ec2, spd: 0.90, phase: 2.6, rangeY: 9 },
+        { x: 625, y: 340, r: 2.5, col: 0xffd7e5, spd: 0.68, phase: 3.7, rangeY: 11 },
+        { x: 375, y: 455, r: 2.8, col: 0xf5b895, spd: 0.80, phase: 4.9, rangeY: 10 },
+        { x: 585, y: 470, r: 2.3, col: 0xffb3cd, spd: 0.72, phase: 5.5, rangeY: 12 },
+      ];
+      for (const s of specs) {
+        const g = new global.PIXI.Graphics();
+        g.beginFill(s.col, 0.24);
+        g.drawCircle(0, 0, s.r * 2.2);
+        g.endFill();
+        g.beginFill(0xfff5f8, 0.85);
+        g.drawCircle(0, 0, s.r * 0.85);
+        g.endFill();
+        g.position.set(s.x, s.y);
+        g.alpha = 0.28;
+        this._sparkleLayer.addChild(g);
+        this._sparkleMotes.push({ node: g, ...s });
+      }
     },
 
     async _loadSprite(relPath) {
@@ -410,8 +443,17 @@
 
       this._parts.headGroup = headGroup;
       this._rigRoot.addChild(headGroup);
+      this._exprEntries = Object.entries(this._expressions);
       this._spritesReady = true;
       this._applyEmotionVisuals();
+
+      // Pre-warm alternate outfit texture lazily so outfit toggle is instantaneous
+      const altKey = this._outfit === 'classic' ? 'body' : 'body_classic';
+      if (P[altKey] && P[altKey].file) {
+        global.setTimeout(() => {
+          this._loadSprite(P[altKey].file).catch(() => {});
+        }, 1200);
+      }
     },
 
     _layoutCamera() {
@@ -461,7 +503,7 @@
       if (state === 'speaking') {
         this._targetZoom = 1.24 + (cfg.zoomBias || 0);
       } else if (state === 'listening') {
-        this._targetZoom = 1.05;
+        this._targetZoom = 1.07;
       } else {
         this._targetZoom = 1.0;
       }
@@ -695,8 +737,11 @@
         this._parts.faceGroup.position.set(lx * 3.4, ly * 2.2 + openAmt * 1.1);
       }
 
-      // 5. Smooth expression cross-fading (Live2D expressionFadingDuration style)
-      for (const [ename, esp] of Object.entries(this._expressions)) {
+      // 5. Smooth expression cross-fading (cached entries array: zero per-frame allocation)
+      const exprEntries = this._exprEntries;
+      for (let i = 0; i < exprEntries.length; i += 1) {
+        const ename = exprEntries[i][0];
+        const esp = exprEntries[i][1];
         const targetA = ename === this._activeExprName ? 1.0 : 0.0;
         if (Math.abs(esp.alpha - targetA) > 0.01) {
           esp.alpha += (targetA - esp.alpha) * Math.min(1.0, realDt * 9.5);
@@ -706,8 +751,9 @@
         esp.visible = esp.alpha > 0.015;
       }
 
-      // 6. Eyes & natural eyelids
+      // 6. Eyes & natural eyelids + subtle affectionate dilation on happy/flustered/listening
       const hideOpenEyes = this._activeExprName === 'laugh' || this._activeExprName === 'playful_wink';
+      const irisBoost = (this._preset === 'happy' || this._preset === 'flustered' || this._preset === 'surprised' || this._state === 'listening') ? 1.05 : 1.0;
       for (const eyeKey of ['eye_left', 'eye_right']) {
         const sp = this._parts[eyeKey];
         if (sp) {
@@ -715,6 +761,7 @@
             sp.__baseX + (this._smoothGazeX + this._sacX) * 2.8,
             sp.__baseY + (this._smoothGazeY + this._sacY) * 1.9
           );
+          sp.scale.set(irisBoost);
           sp.visible = !this._activeExprName;
         }
       }
@@ -731,10 +778,22 @@
         }
       }
 
-      // 7. Cheek blush
+      // 7. Cheek blush & soft rose sparkle motes
       if (this._parts.blush) {
-        const targetBlush = Math.min(1.0, (emoCfg.blush || 0.12) + (gCue.blushBoost || 0.0));
+        const blushPulse = (this._preset === 'flustered' || this._preset === 'happy' || this._preset === 'laughing') ? (Math.sin(t * 2.6) * 0.05) : 0.0;
+        const targetBlush = Math.min(1.0, (emoCfg.blush || 0.12) + (gCue.blushBoost || 0.0) + blushPulse);
         this._parts.blush.alpha += (targetBlush - this._parts.blush.alpha) * Math.min(1.0, realDt * 6.0);
+      }
+      const motes = this._sparkleMotes;
+      if (motes.length > 0) {
+        const emoBoost = (this._state === 'speaking' || this._preset === 'happy' || this._preset === 'laughing' || this._preset === 'flustered') ? 0.55 : 0.28;
+        for (let i = 0; i < motes.length; i += 1) {
+          const m = motes[i];
+          const ph = t * m.spd + m.phase;
+          m.node.position.x = m.x + Math.cos(ph * 0.7) * 5.0;
+          m.node.position.y = m.y + Math.sin(ph) * m.rangeY;
+          m.node.alpha = emoBoost * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(ph * 1.6)));
+        }
       }
 
       // 8. Artist-drawn audio-synced lip movement (mouth_mid <-> mouth_wide + dynamic jaw scale)
@@ -771,6 +830,7 @@
         emotion: this._emotion,
         preset: this._preset,
         gesture: this._gesture,
+        outfit: this._outfit || 'dress',
         zoom: Number(this._zoom.toFixed(4)),
         targetZoom: Number(this._targetZoom.toFixed(4)),
         userZoom: Number(this._userZoom.toFixed(4)),

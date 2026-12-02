@@ -71,7 +71,7 @@
           <input id="beta-display-name" data-testid="beta-display-name" class="field-input" type="text" placeholder="Beta Tester" autocomplete="off">
         </div>
         <div class="beta-meta-row">
-          <span id="beta-policy-ver-label">Policy Version: 2026-11-beta-v1</span>
+          <span id="beta-policy-ver-label">Policy Version: 2026-11-30.v1</span>
           <button id="beta-open-policy-link" type="button" class="beta-link-btn" data-testid="beta-open-policy-link">Review Data Policy &amp; Withdrawal Process</button>
         </div>
         <div id="beta-consent-err" class="beta-error" style="display:none;"></div>
@@ -105,7 +105,7 @@
         <div class="beta-policy-body">
           <p><strong>1. Scope of Collection:</strong> When enrolled, LISA records conversation turns, timestamps, non-identifying internal user/device IDs, selected model identifiers, and app version metadata.</p>
           <p><strong>2. Storage &amp; Sync:</strong> Structured metadata and consent logs are stored in Supabase; full conversation records are archived privately in Cloudflare R2 and synchronized over an authenticated Cloudflare Tunnel to the developer's private workstation for quality curation and training preparation.</p>
-          <p><strong>3. Retention &amp; Review:</strong> Archived beta records follow configurable retention windows (default 180 days) and automated redaction/filtering for accidental secrets before entering training datasets.</p>
+          <p><strong>3. Retention &amp; Review:</strong> Archived beta records follow configurable retention windows (default 90 days) and automated redaction/filtering for accidental secrets before entering training datasets.</p>
           <p><strong>4. Withdrawal &amp; Deletion:</strong> You may withdraw consent or request full deletion anytime under <em>Settings &rarr; LISA Beta &amp; Privacy</em>. Withdrawing immediately halts new collection; requesting deletion cascades removal from R2 archives, Supabase indexes, and queued PC sync jobs.</p>
         </div>
         <div class="beta-actions">
@@ -131,11 +131,12 @@
       <button id="settings-btn" class="hud-btn" data-testid="settings-btn" aria-label="Settings">Settings</button>
     </header>
 
-    <!-- User Zoom Controls (top-left compact glass bar) -->
+    <!-- Top-left zoom & quick outfit controls -->
     <div id="zoom-controls" class="zoom-controls" role="group" aria-label="Character Zoom Controls">
       <button id="zoom-out-btn" class="hud-btn zoom-btn" data-testid="zoom-out-btn" aria-label="Zoom out" title="Zoom out (-)">-</button>
       <button id="zoom-reset-btn" class="hud-btn zoom-label" data-testid="zoom-reset-btn" aria-label="Reset zoom" title="Reset framing (Breast-up)">100%</button>
       <button id="zoom-in-btn" class="hud-btn zoom-btn" data-testid="zoom-in-btn" aria-label="Zoom in" title="Zoom in (+)">+</button>
+      <button id="quick-outfit-btn" class="hud-btn outfit-chip-btn" data-testid="quick-outfit-btn" aria-label="Switch Outfit" title="Switch Velvet Dress / Classic Crop Top">Outfit</button>
     </div>
 
     <!-- Thinking & Live Subtitle Overlay -->
@@ -145,6 +146,13 @@
       <span class="think-dot"></span>
     </div>
     <div id="subtitle-pill" data-testid="subtitle-pill" class="subtitle-pill"></div>
+
+    <!-- Quick cute conversation starters (auto-hides while LISA speaks) -->
+    <div id="quick-chips" class="quick-chips" aria-label="Quick prompts">
+      <button type="button" class="quick-chip" data-prompt="Hey LISA, say something cute to me~">Hey cutie~</button>
+      <button type="button" class="quick-chip" data-prompt="Tease me a little bit right now.">Tease me</button>
+      <button type="button" class="quick-chip" data-prompt="What do you think of my outfit today?">Notice me</button>
+    </div>
 
     <!-- Bottom chat & voice dock -->
     <footer id="bottom-dock">
@@ -197,6 +205,9 @@
         <div class="field-row">
           <label for="cfg-llm-provider">AI Provider</label>
           <select id="cfg-llm-provider" class="field-input">
+            <option value="pollinations">Pollinations AI (Free · No Key Needed)</option>
+            <option value="llm7">llm7.io (Free API · no-cost-ai)</option>
+            <option value="anyapi">AnyAPI (200 req/day Free)</option>
             <option value="lisa_beta">LISA Beta Gateway (Cloudflare Worker)</option>
             <option value="kitty_ai">KITTY AI (kitty-ai-v2)</option>
             <option value="offline">Offline Brain</option>
@@ -256,6 +267,7 @@
           <input id="cfg-gemini-key" class="field-input" type="password" placeholder="AIza..." autocomplete="off">
         </div>
         <div class="drawer-actions">
+          <button id="open-free-ai-btn" type="button" class="secondary-btn" data-testid="open-free-ai-btn">80+ Free AIs</button>
           <button id="test-chat-btn" type="button" class="secondary-btn">Test Chat API</button>
         </div>
       </div>
@@ -384,6 +396,29 @@
       <div id="settings-status" class="settings-status"></div>
       <button id="save-settings-btn" class="primary-btn">Save &amp; Reconnect</button>
     </aside>
+
+    <!-- Free AI Directory Modal (zebbern/no-cost-ai) -->
+    <div id="free-ai-modal" class="beta-overlay is-hidden" data-testid="free-ai-modal" role="dialog" aria-modal="true" aria-labelledby="free-ai-title">
+      <div class="beta-card beta-policy-card">
+        <div class="beta-policy-header">
+          <div>
+            <div class="beta-kicker">POWERED BY NO-COST-AI (MIT)</div>
+            <h3 id="free-ai-title">Free &amp; Zero-Key AI Providers</h3>
+          </div>
+          <button id="free-ai-close-btn" type="button" class="hud-btn" aria-label="Close Free AI Directory">x</button>
+        </div>
+        <div class="free-ai-toolbar">
+          <input id="free-ai-search" class="field-input" type="text" placeholder="Search 80+ free services or models..." autocomplete="off">
+          <select id="free-ai-filter" class="field-input" style="width:160px;">
+            <option value="">All Categories</option>
+            <option value="No Signup Required">No Signup Required</option>
+            <option value="Signup Required">Signup Required</option>
+          </select>
+        </div>
+        <div id="free-ai-presets" class="free-ai-presets"></div>
+        <div id="free-ai-list" class="free-ai-list">Loading free AI catalog...</div>
+      </div>
+    </div>
 
     <!-- Owner Auth Modal -->
     <div id="auth-modal">

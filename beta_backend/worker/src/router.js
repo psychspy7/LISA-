@@ -144,6 +144,7 @@ export async function invokeSingleProvider(providerCfg, { messages, temperature,
         statusCode: resp.status,
         retryable: isRetryableHttpStatus(resp.status),
         provider: name,
+        code: resp.status === 401 || resp.status === 403 ? "PROVIDER_AUTH_ERROR" : "PROVIDER_ERROR",
       });
     }
     const data = await resp.json();
@@ -204,6 +205,7 @@ export async function invokeSingleProvider(providerCfg, { messages, temperature,
       statusCode: resp.status,
       retryable: isRetryableHttpStatus(resp.status),
       provider: name,
+      code: resp.status === 401 || resp.status === 403 ? "PROVIDER_AUTH_ERROR" : "PROVIDER_ERROR",
     });
   }
   const data = await resp.json();

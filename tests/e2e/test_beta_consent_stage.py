@@ -50,7 +50,7 @@ def test_beta_consent_screen_cancel_and_agree_flow(stage_session) -> None:
     )
     saved_after_agree = sess.driver.evaluate("JSON.parse(localStorage.getItem('lisa_beta_state_v1') || '{}')")
     assert saved_after_agree.get("status") == "agreed"
-    assert saved_after_agree.get("policyVersion") == "2026-11-beta-v1"
+    assert saved_after_agree.get("policyVersion") == "2026-11-30.v1"
 
     # 4. Verify App Updates UI controls render & highlight when update info arrives
     sess.driver.evaluate("document.getElementById('settings-btn').click()")
@@ -87,3 +87,74 @@ def test_beta_consent_screen_cancel_and_agree_flow(stage_session) -> None:
     assert "SUPABASE_SERVICE_ROLE" not in dom_dump
     assert "VAULT_MASTER_KEY" not in dom_dump
     assert contains_secret_value(dom_dump) is False
+
+
+@pytest.mark.parametrize("width,height", [(390, 844), (1280, 800), (1920, 1080)])
+def test_beta_responsive_layouts_and_withdrawal_reset(stage_session, width: int, height: int) -> None:
+    sess = stage_session(width=width, height=height, query="beta=1", test_id=f"BETA-RESP-{width}x{height}")
+    sess.driver.wait_for("window.LisaUI && window.AvatarEngine && window.AvatarEngine.getDebugState().frameCount >= 4", timeout=10.0)
+
+    # Verify consent overlay buttons fit within viewport and do not overflow horizontally
+    layout = sess.driver.evaluate(
+        """(() => {
+            const card = document.querySelector('#beta-consent-overlay .beta-card');
+            const r = card ? card.getBoundingClientRect() : null;
+            return {
+                docOverflowX: document.documentElement.scrollWidth > window.innerWidth + 2,
+                cardWidth: r ? r.width : 0,
+                winWidth: window.innerWidth,
+                cardFitsHeight: r ? r.height <= window.innerHeight : false,
+            };
+        })()"""
+    )
+    assert layout["docOverflowX"] is False
+    assert 100 <= layout["cardWidth"] <= layout["winWidth"]
+    assert layout["cardFitsHeight"] is True
+
+    # Agree, verify settings drawer fits viewport, then withdraw consent -> overlay reappears
+    sess.driver.evaluate("document.querySelector('[data-testid=\"beta-agree-btn\"]').click()")
+    sess.driver.wait_for("getComputedStyle(document.getElementById('beta-consent-overlay')).display === 'none'", timeout=3.0)
+    sess.driver.evaluate("document.getElementById('settings-btn').click()")
+    drawer_fit = sess.driver.evaluate(
+        """(() => {
+            const d = document.getElementById('settings-drawer');
+            const r = d ? d.getBoundingClientRect() : null;
+            return { open: Boolean(d && d.classList.contains('open')), right: r ? r.right : 0, left: r ? r.left : -1, winWidth: window.innerWidth };
+        })()"""
+    )
+    assert drawer_fit["open"] is True
+    assert drawer_fit["left"] >= 0 and drawer_fit["right"] <= drawer_fit["winWidth"] + 2
+
+    # Verify quick outfit switcher toggles dress <-> classic cleanly and Free AI modal opens
+    outfit_before = sess.driver.evaluate("window.AvatarEngine.getDebugState().outfit")
+    sess.driver.evaluate("document.getElementById('quick-outfit-btn').click()")
+    outfit_after = sess.driver.evaluate("window.AvatarEngine.getDebugState().outfit")
+    assert outfit_after != outfit_before
+    sess.driver.evaluate("document.getElementById('quick-outfit-btn').click()")
+    assert sess.driver.evaluate("window.AvatarEngine.getDebugState().outfit") == outfit_before
+
+    chips_fit = sess.driver.evaluate(
+        """(() => {
+            const c = document.getElementById('quick-chips');
+            const r = c ? c.getBoundingClientRect() : null;
+            return {
+                count: document.querySelectorAll('#quick-chips .quick-chip').length,
+                left: r ? r.left : -1,
+                right: r ? r.right : 0,
+                winWidth: window.innerWidth,
+            };
+        })()"""
+    )
+    assert chips_fit["count"] == 3
+    assert chips_fit["left"] >= 0 and chips_fit["right"] <= chips_fit["winWidth"] + 2
+
+    sess.driver.evaluate("document.getElementById('open-free-ai-btn').click()")
+    sess.driver.wait_for("!document.getElementById('free-ai-modal').classList.contains('is-hidden')", timeout=3.0)
+    sess.driver.wait_for("document.querySelectorAll('#free-ai-presets .free-ai-preset-card').length >= 3", timeout=3.0)
+    sess.driver.evaluate("document.getElementById('free-ai-close-btn').click()")
+
+    sess.driver.evaluate("document.querySelector('[data-testid=\"beta-withdraw-btn\"]').click()")
+    sess.driver.wait_for("getComputedStyle(document.getElementById('beta-consent-overlay')).display !== 'none'", timeout=3.0)
+    state_after_withdraw = sess.driver.evaluate("JSON.parse(localStorage.getItem('lisa_beta_state_v1') || '{}')")
+    assert state_after_withdraw.get("status") == "withdrawn"
+    assert not sess.driver.console_errors

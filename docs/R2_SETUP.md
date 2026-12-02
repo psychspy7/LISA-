@@ -43,4 +43,4 @@ lisa-beta/
 
 ## 4. Retention Policy Enforcement
 
-Configure `retention_days` (default `180`) in `/admin -> Settings` (stored in `app_settings`). Expired objects can be swept server-side via admin cleanup actions without touching consented active windows.
+Configure `retention_days` (default `90`) in `/admin -> Settings` (stored in `app_settings`). Expired objects can be swept server-side via admin cleanup actions without touching consented active windows.

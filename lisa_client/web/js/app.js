@@ -12,7 +12,7 @@
   const UI_PREFS_KEY = 'lisa_ui_prefs_v1';
   const BETA_STATE_KEY = 'lisa_beta_state_v1';
   const BETA_QUEUE_KEY = 'lisa_beta_queue_v1';
-  const BETA_POLICY_VERSION = '2026-11-beta-v1';
+  const BETA_POLICY_VERSION = '2026-11-30.v1';
   const LISA_APP_VERSION = '1.0.2';
 
   const LisaUI = {
@@ -138,6 +138,8 @@
           if (outfitEl) outfitEl.value = prefs.outfit;
           global.AvatarEngine.setOutfit(prefs.outfit);
         }
+        this._syncQuickOutfitBtn(prefs.outfit || 'dress');
+        this._syncQuickChips();
         if (Number.isFinite(Number(prefs.userZoom))) {
           global.AvatarEngine.setUserZoom(Number(prefs.userZoom));
           this._updateZoomLabel();
@@ -710,14 +712,32 @@
         });
       }
       const outfitSel = document.getElementById('cfg-outfit');
+      const quickOutfitBtn = document.getElementById('quick-outfit-btn');
+      const applyOutfit = (nextOutfit) => {
+        const clean = nextOutfit === 'classic' ? 'classic' : 'dress';
+        if (outfitSel) outfitSel.value = clean;
+        this._saveUiPrefs({ outfit: clean });
+        this._syncQuickOutfitBtn(clean);
+        if (global.AvatarEngine && typeof global.AvatarEngine.setOutfit === 'function') {
+          global.AvatarEngine.setOutfit(clean);
+        }
+      };
       if (outfitSel) {
-        outfitSel.addEventListener('change', () => {
-          this._saveUiPrefs({ outfit: outfitSel.value });
-          if (global.AvatarEngine && typeof global.AvatarEngine.setOutfit === 'function') {
-            global.AvatarEngine.setOutfit(outfitSel.value);
-          }
+        outfitSel.addEventListener('change', () => applyOutfit(outfitSel.value));
+      }
+      if (quickOutfitBtn) {
+        quickOutfitBtn.addEventListener('click', () => {
+          const cur = (outfitSel && outfitSel.value === 'classic')
+            || (global.AvatarEngine && global.AvatarEngine.getDebugState().outfit === 'classic');
+          applyOutfit(cur ? 'dress' : 'classic');
         });
       }
+      document.querySelectorAll('#quick-chips .quick-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const prompt = chip.getAttribute('data-prompt') || chip.textContent || '';
+          if (prompt) this.sendUserText(prompt);
+        });
+      });
       const memAddBtn = document.getElementById('memory-add-btn');
       const memInput = document.getElementById('memory-fact-input');
       if (memAddBtn) memAddBtn.addEventListener('click', () => this._addMemory());
@@ -760,6 +780,7 @@
 
       this._bindBetaDOM();
       this._bindUpdaterDOM();
+      this._bindFreeAiDOM();
 
       const testChatBtn = document.getElementById('test-chat-btn');
       if (testChatBtn) {
@@ -1128,6 +1149,7 @@
     setThinking(on) {
       const el = document.getElementById('thinking-indicator');
       if (el) el.classList.toggle('visible', Boolean(on));
+      this._syncQuickChips();
       this._syncStopButton(Boolean(on) || Boolean(global.AudioPlayer && global.AudioPlayer.isPlaying()));
       if (global.AvatarEngine) {
         const cur = global.AvatarEngine.getDebugState().state;
@@ -1147,6 +1169,7 @@
       this._subtitleBuf = clean;
       pill.textContent = clean;
       pill.classList.toggle('visible', clean.length > 0);
+      this._syncQuickChips();
       clearTimeout(this._subtitleTimer);
       if (clean) {
         this._subtitleTimer = setTimeout(() => this.setSubtitle(''), 10000);
@@ -1325,6 +1348,7 @@
           }
           break;
         case 'interrupted':
+          this._pendingUserPrompt = null;
           this.setThinking(false);
           if (global.AudioPlayer) global.AudioPlayer.flush();
           if (global.AvatarEngine) global.AvatarEngine.setState('idle');
@@ -1410,6 +1434,7 @@
       const headers = {
         'Content-Type': 'application/json',
         'X-LISA-App-Version': LISA_APP_VERSION,
+        'X-LISA-Platform': this._detectClientPlatform(),
       };
       if (includeAuth && this._betaState && this._betaState.sessionToken) {
         headers.Authorization = `Bearer ${this._betaState.sessionToken}`;
@@ -1652,6 +1677,9 @@
           });
         } catch (_err) {}
       }
+      try {
+        if (global.localStorage) global.localStorage.removeItem(BETA_QUEUE_KEY);
+      } catch (_err) {}
       this._saveBetaState({ status: 'withdrawn', syncedWithBackend: false });
       this._syncBetaBadge();
       this._setSettingsStatus('Beta consent withdrawn. Cloud collection halted.');
@@ -2117,6 +2145,221 @@
       this._updateBusy = false;
       if (installBtn) installBtn.disabled = false;
     },
+
+    _syncQuickOutfitBtn(outfit) {
+      const btn = document.getElementById('quick-outfit-btn');
+      if (!btn) return;
+      const isClassic = outfit === 'classic';
+      btn.textContent = isClassic ? 'Classic' : 'Velvet';
+      btn.classList.toggle('is-classic', isClassic);
+      btn.title = isClassic
+        ? 'Outfit: Classic Crop Top (click for Velvet Dress)'
+        : 'Outfit: Velvet Dress (click for Classic Crop Top)';
+    },
+
+    _syncQuickChips() {
+      const chips = document.getElementById('quick-chips');
+      if (!chips) return;
+      const sub = document.getElementById('subtitle-pill');
+      const think = document.getElementById('thinking-indicator');
+      const hide = Boolean(
+        (sub && sub.classList.contains('visible'))
+        || (think && think.classList.contains('visible'))
+      );
+      chips.classList.toggle('is-hidden', hide);
+    },
+
+    _safeHttpUrl(raw) {
+      try {
+        const u = new URL(String(raw || '').trim());
+        return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '';
+      } catch (_) {
+        return '';
+      }
+    },
+
+    _bindFreeAiDOM() {
+      const openBtn = document.getElementById('open-free-ai-btn');
+      const modal = document.getElementById('free-ai-modal');
+      const closeBtn = document.getElementById('free-ai-close-btn');
+      const searchEl = document.getElementById('free-ai-search');
+      const filterEl = document.getElementById('free-ai-filter');
+      if (openBtn) {
+        openBtn.addEventListener('click', () => this.openFreeAiModal());
+      }
+      if (closeBtn && modal) {
+        closeBtn.addEventListener('click', () => modal.classList.add('is-hidden'));
+      }
+      if (modal) {
+        modal.addEventListener('click', (e) => {
+          if (e.target === modal) modal.classList.add('is-hidden');
+        });
+      }
+      if (searchEl) searchEl.addEventListener('input', () => this._renderFreeAiCatalog());
+      if (filterEl) filterEl.addEventListener('change', () => this._renderFreeAiCatalog());
+    },
+
+    async openFreeAiModal() {
+      const modal = document.getElementById('free-ai-modal');
+      if (!modal) return;
+      modal.classList.remove('is-hidden');
+      if (!this._freeAiCatalog) {
+        await this._loadFreeAiCatalog();
+      } else {
+        this._renderFreeAiCatalog();
+      }
+    },
+
+    async _loadFreeAiCatalog() {
+      const listEl = document.getElementById('free-ai-list');
+      if (listEl) listEl.textContent = 'Loading no-cost-ai directory...';
+      try {
+        const resp = await fetch(`${BACKEND_URL}/api/v1/free-ai`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        this._freeAiCatalog = await resp.json();
+      } catch (_) {
+        this._freeAiCatalog = {
+          presets: [
+            {
+              id: 'pollinations',
+              name: 'Pollinations AI',
+              provider: 'pollinations',
+              default_model: 'openai-fast',
+              requires_key: false,
+              limits: 'Zero API key needed · Instant OpenAI-compatible text',
+            },
+            {
+              id: 'llm7',
+              name: 'llm7.io Free API',
+              provider: 'llm7',
+              default_model: 'Qwen3.8-Flash',
+              requires_key: true,
+              limits: 'Free key via llm7.io · OpenAI-compatible',
+            },
+            {
+              id: 'anyapi',
+              name: 'AnyAPI',
+              provider: 'anyapi',
+              default_model: 'meta-llama/llama-3.3-70b-instruct',
+              requires_key: true,
+              limits: '200 req/day free tier',
+            },
+          ],
+          services: [],
+        };
+      }
+      this._renderFreeAiCatalog();
+    },
+
+    _renderFreeAiCatalog() {
+      const presetsEl = document.getElementById('free-ai-presets');
+      const listEl = document.getElementById('free-ai-list');
+      if (!presetsEl || !listEl || !this._freeAiCatalog) return;
+
+      const presets = Array.isArray(this._freeAiCatalog.presets) ? this._freeAiCatalog.presets : [];
+      presetsEl.textContent = '';
+      presets.forEach((p) => {
+        const card = document.createElement('div');
+        card.className = 'free-ai-preset-card';
+
+        const head = document.createElement('div');
+        head.className = 'free-ai-preset-head';
+        const title = document.createElement('span');
+        title.textContent = String(p.name || p.provider || 'Free Preset');
+        const useBtn = document.createElement('button');
+        useBtn.type = 'button';
+        useBtn.className = 'secondary-btn';
+        useBtn.style.padding = '3px 10px';
+        useBtn.style.fontSize = '11px';
+        useBtn.textContent = p.requires_key ? 'Select' : 'Use Now';
+        useBtn.addEventListener('click', async () => {
+          const provEl = document.getElementById('cfg-llm-provider');
+          const modelEl = document.getElementById('cfg-llm-model');
+          if (provEl && p.provider) provEl.value = String(p.provider);
+          if (modelEl && p.default_model) modelEl.value = String(p.default_model);
+          this._saveUiPrefs({ llmProviderMode: String(p.provider || '') });
+          const modal = document.getElementById('free-ai-modal');
+          if (modal) modal.classList.add('is-hidden');
+          const drawer = document.getElementById('settings-drawer');
+          if (drawer) drawer.classList.add('open');
+          this._setSettingsStatus(`Selected ${p.name || p.provider} (${p.default_model || 'default'}). Click Save & Reconnect to apply.`);
+          if (this._token && !p.requires_key) {
+            await this._saveSettingsToBackend(false);
+          }
+        });
+        head.appendChild(title);
+        head.appendChild(useBtn);
+
+        const meta = document.createElement('div');
+        meta.className = 'free-ai-preset-meta';
+        meta.textContent = `${p.default_model || ''} · ${p.limits || (p.requires_key ? 'Free signup' : 'No key required')}`;
+
+        card.appendChild(head);
+        card.appendChild(meta);
+        presetsEl.appendChild(card);
+      });
+
+      const q = (document.getElementById('free-ai-search')?.value || '').trim().toLowerCase();
+      const cat = (document.getElementById('free-ai-filter')?.value || '').trim().toLowerCase();
+      const services = Array.isArray(this._freeAiCatalog.services) ? this._freeAiCatalog.services : [];
+      const filtered = services.filter((item) => {
+        const hay = `${item.name || ''} ${item.models || ''} ${item.limits || ''} ${item.category || ''} ${item.auth || ''}`.toLowerCase();
+        if (q && !hay.includes(q)) return false;
+        if (cat && String(item.auth || '').toLowerCase() !== cat) return false;
+        return true;
+      });
+
+      listEl.textContent = '';
+      if (filtered.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'free-ai-preset-meta';
+        empty.textContent = services.length === 0
+          ? 'Start the local LISA backend to browse all 80+ local no-cost-ai services, or pick a built-in preset above.'
+          : 'No matching services found.';
+        listEl.appendChild(empty);
+        return;
+      }
+
+      filtered.slice(0, 60).forEach((svc) => {
+        const row = document.createElement('div');
+        row.className = 'free-ai-row';
+
+        const info = document.createElement('div');
+        info.className = 'free-ai-row-info';
+
+        const title = document.createElement('div');
+        title.className = 'free-ai-row-title';
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = String(svc.name || 'Service');
+        title.appendChild(nameSpan);
+        if (svc.category) {
+          const badge = document.createElement('span');
+          badge.className = 'free-ai-badge';
+          badge.textContent = String(svc.category);
+          title.appendChild(badge);
+        }
+
+        const meta = document.createElement('div');
+        meta.className = 'free-ai-row-meta';
+        meta.textContent = [svc.models, svc.limits, svc.auth].filter(Boolean).join(' · ') || 'Free web / API tool';
+
+        info.appendChild(title);
+        info.appendChild(meta);
+        row.appendChild(info);
+
+        const safeUrl = this._safeHttpUrl(svc.url);
+        if (safeUrl) {
+          const link = document.createElement('a');
+          link.className = 'free-ai-link';
+          link.href = safeUrl;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = 'Open';
+          row.appendChild(link);
+        }
+        listEl.appendChild(row);
+      });
+    },
   };
 
   // Keep thinking indicator automatically synced if AvatarEngine.setState('thinking') is called directly
@@ -2128,6 +2371,7 @@
       if (ind) {
         ind.classList.toggle('visible', global.AvatarEngine.getDebugState().state === 'thinking');
       }
+      LisaUI._syncQuickChips();
     };
   }
 
