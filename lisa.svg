@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 272" role="img" aria-label="LISA by KITTY CORP">
+<defs><linearGradient id="iris" x1="0%" x2="100%" y1="0%" y2="100%"><stop stop-color="#70e7ff"/><stop offset=".6" stop-color="#8a86ff"/><stop offset="1" stop-color="#b99bff"/></linearGradient>
+<radialGradient id="light"><stop stop-color="#5751bd" stop-opacity=".65"/><stop offset="1" stop-color="#1a183d" stop-opacity="0"/></radialGradient></defs>
+<rect width="1100" height="272" fill="#101021" rx="24"/>
+<circle cx="850" cy="136" r="370" fill="url(#light)"><animate attributeName="r" values="310;410;310" dur="7s" repeatCount="indefinite"/></circle>
+<g transform="translate(850 136)" fill="none" stroke="url(#iris)" stroke-width="1.6" opacity=".54">
+<g><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="66s" repeatCount="indefinite"/>
+<ellipse rx="206" ry="87" transform="rotate(0)"/> <ellipse rx="206" ry="87" transform="rotate(10)"/> <ellipse rx="206" ry="87" transform="rotate(20)"/> <ellipse rx="206" ry="87" transform="rotate(30)"/> <ellipse rx="206" ry="87" transform="rotate(40)"/> <ellipse rx="206" ry="87" transform="rotate(50)"/> <ellipse rx="206" ry="87" transform="rotate(60)"/> <ellipse rx="206" ry="87" transform="rotate(70)"/> <ellipse rx="206" ry="87" transform="rotate(80)"/> <ellipse rx="206" ry="87" transform="rotate(90)"/> <ellipse rx="206" ry="87" transform="rotate(100)"/> <ellipse rx="206" ry="87" transform="rotate(110)"/> <ellipse rx="206" ry="87" transform="rotate(120)"/> <ellipse rx="206" ry="87" transform="rotate(130)"/> <ellipse rx="206" ry="87" transform="rotate(140)"/> <ellipse rx="206" ry="87" transform="rotate(150)"/> <ellipse rx="206" ry="87" transform="rotate(160)"/> <ellipse rx="206" ry="87" transform="rotate(170)"/>
+</g></g>
+<g transform="translate(55 61) scale(.375)"><g transform="translate(38 38) scale(.81)">
+    <path d="M 173.233 235.124 A 136.656 136.656 0 0 0 335.893 115.542 A 160.000 160.000 0 0 1 242.542 354.241 A 113.313 113.313 0 0 1 173.233 235.124 Z" fill="url(#iris)"/>
+    <path d="M 173.233 235.124 A 136.656 136.656 0 0 0 335.893 115.542 A 160.000 160.000 0 0 1 242.542 354.241 A 113.313 113.313 0 0 1 173.233 235.124 Z" fill="url(#iris)" transform="rotate(120 200.0 200.0)"/>
+    <path d="M 173.233 235.124 A 136.656 136.656 0 0 0 335.893 115.542 A 160.000 160.000 0 0 1 242.542 354.241 A 113.313 113.313 0 0 1 173.233 235.124 Z" fill="url(#iris)" transform="rotate(240 200.0 200.0)"/>
+  </g>
+</g>
+<g font-family="system-ui,sans-serif"><text x="232" y="151" font-size="85" font-weight="650" letter-spacing="8" fill="#faf9ff">LISA</text>
+<text x="237" y="196" font-size="18" letter-spacing="5" fill="#bab9ef">KITTY CORP</text></g></svg>
