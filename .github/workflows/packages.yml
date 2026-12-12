@@ -1,34 +1,28 @@
-name: Verify recovery packages
+name: Verify LISA packages
 on: workflow_dispatch
 permissions:
   contents: write
 jobs:
-  recovery:
+  verify:
+    if: github.actor == 'psychspy7' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Check release hashes before transferring packages
+      - name: Verify the sealed packages
         env:
+          DOWNLOADS: ${{ secrets.LISA_PACKAGE_URLS }}
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ github.repository }}
         run: |
           set -euo pipefail
-          for tag in v2.0.4 v2.0.1; do
-            mkdir "$tag"
-            cd "$tag"
-            gh release download "$tag" -R psychspy7/LISA-
-            if [ "$tag" = v2.0.4 ]; then
-              sum=6de805617da58fb69699dd9cb92edfa120ba2d53eb2db2b8289d0406f6ebf37b
-            else
-              sum=359644dc4e222dbdef9972bf22869c127905d55ebde2dc5e8116d10744a86d06
-            fi
-            echo "$sum  SHA256SUMS.txt" | sha256sum --check
-            sha256sum --check SHA256SUMS.txt
-            if [ "$tag" = v2.0.4 ]; then
-              gh release upload "$tag" -R "$TARGET" LISA-V2.0.4-*-manual.zip
-            else
-              gh release create "$tag" -R "$TARGET" --draft --target f6bb44b14ff7454d1212e9edb260f4a55bec0e60 --notes "Archived packages for manual recovery. Use the latest version for new installations." --title "LISA v2.0.1" LISA-V2.0.1-* SHA256SUMS.txt
-            fi
-            cd ..
+          gh release download v2.0.5 -p SHA256SUMS.txt -R "$TARGET"
+          echo "3c118d9eeb667f934e411f1229302e8c41bd70a0657c1ed3cac519c444e4fa43  SHA256SUMS.txt" | sha256sum -c
+          for name in android.apk windows-x64-manual.zip macos-arm64-manual.zip macos-intel-manual.zip; do
+            file="LISA-V2.0.5-$name"
+            url="$(jq -er --arg name "$file" '.[$name]' <<< "$DOWNLOADS")"
+            [[ "$url" == https://release-assets.githubusercontent.com/* ]]
+            curl --fail --silent --max-time 120 --retry 2 -o "$file" "$url"
           done
+          sha256sum --check SHA256SUMS.txt
+          gh release upload v2.0.5 -R "$TARGET" LISA-V2.0.5-*
 
